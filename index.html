@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GeoHazard Insight — Earthquake, Flood, Drought & Landslide Hazards</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, "SF Pro", "Noto Naskh Arabic", Tahoma, sans-serif;
+    min-height: 100vh; color: #fff; padding: 1.6rem 1rem 3rem;
+    background:
+      radial-gradient(650px 450px at 10% 0%, rgba(255,90,60,.5), transparent 60%),
+      radial-gradient(700px 500px at 95% 10%, rgba(0,140,255,.5), transparent 60%),
+      radial-gradient(750px 550px at 50% 100%, rgba(0,200,130,.4), transparent 60%),
+      linear-gradient(160deg, #160f1e, #101a2e 55%, #06281c);
+    background-attachment: fixed;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: clamp(1.7rem, 5vw, 2.4rem); font-weight: 800; letter-spacing: -.5px; }
+  .sub { color: rgba(255,255,255,.78); margin: .35rem 0 1.2rem; line-height: 1.6; }
+  .glass {
+    background: rgba(255,255,255,.1);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    backdrop-filter: blur(22px) saturate(160%);
+    border: 1px solid rgba(255,255,255,.25);
+    border-radius: 26px;
+    box-shadow: 0 20px 50px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.3);
+  }
+  #map { height: 480px; border-radius: 26px; z-index: 0; }
+  .mapbox { padding: .5rem; margin-bottom: 1.2rem; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .8rem; margin-bottom: 1.2rem; }
+  .stat { padding: 1rem; text-align: center; }
+  .stat b { font-size: 1.7rem; display: block; }
+  .stat span { color: rgba(255,255,255,.7); font-size: .85rem; }
+  .chips { display: flex; gap: .5rem; margin-bottom: 1rem; flex-wrap: wrap; }
+  .chip {
+    border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.1);
+    color: #fff; padding: .4rem 1.1rem; border-radius: 999px; cursor: pointer;
+    font-size: .95rem; font-family: inherit;
+  }
+  .chip.active { background: rgba(255,255,255,.92); color: #101a2e; font-weight: 700; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .8rem; }
+  .card { padding: 1.2rem; line-height: 1.65; }
+  .card h2 { font-size: 1.15rem; margin-bottom: .5rem; }
+  .card p { color: rgba(255,255,255,.85); font-size: .95rem; }
+  .quake { padding: .8rem 1.1rem; margin-bottom: .6rem; display: flex; justify-content: space-between; gap: 1rem; align-items: center; }
+  .mag { font-weight: 800; font-size: 1.25rem; min-width: 3.2rem; text-align: center; border-radius: 14px; padding: .3rem 0; }
+  .m-low { background: rgba(0,200,130,.35); } .m-mid { background: rgba(255,170,0,.4); } .m-high { background: rgba(255,70,70,.5); }
+  .quake small { color: rgba(255,255,255,.65); display: block; }
+  h2.section { margin: 1.6rem 0 .8rem; font-size: 1.3rem; }
+  footer { margin-top: 2rem; color: rgba(255,255,255,.6); font-size: .85rem; text-align: center; line-height: 1.7; }
+  footer a { color: #ffd970; }
+  .leaflet-popup-content { font-family: inherit; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🌍 GeoHazard Insight</h1>
+  <p class="sub">Earthquake, flood, drought and landslide hazard mapping, analysis and alerts.<br>
+  <span dir="rtl">د سېلابونو، وچکالۍ، ځمکښوېدنې او زلزلو د خطرونو نقشه، تحلیل او خبرتیا</span></p>
+
+  <div class="stats">
+    <div class="stat glass"><b id="st-total">…</b><span>earthquakes (7 days, M2.5+)</span></div>
+    <div class="stat glass"><b id="st-strong">…</b><span>strong (M5+)</span></div>
+    <div class="stat glass"><b id="st-max">…</b><span>strongest magnitude</span></div>
+    <div class="stat glass"><b id="st-afg">…</b><span>near Afghanistan</span></div>
+  </div>
+
+  <div class="chips">
+    <button class="chip active" data-min="2.5">All M2.5+</button>
+    <button class="chip" data-min="4.5">M4.5+</button>
+    <button class="chip" data-min="5.5">M5.5+</button>
+    <button class="chip" data-region="afg">Afghanistan region</button>
+  </div>
+
+  <div class="mapbox glass"><div id="map"></div></div>
+
+  <h2 class="section">Latest earthquakes</h2>
+  <div id="list"><p class="sub">Loading live data from USGS…</p></div>
+
+  <h2 class="section">Hazard guides</h2>
+  <div class="grid">
+    <div class="card glass"><h2>🌊 Floods — سېلابونه</h2>
+      <p>Flash floods strike valleys and dry riverbeds after heavy rain or snowmelt. Never cross flooded roads; move to high ground early and keep documents and medicine ready in one bag.</p></div>
+    <div class="card glass"><h2>🏜️ Drought — وچکالي</h2>
+      <p>Drought builds slowly: falling wells, dry springs, failing crops. Store water, protect seeds, and watch rainfall and snowpack each season to plan early.</p></div>
+    <div class="card glass"><h2>⛰️ Landslides — ځمکښوېدنه</h2>
+      <p>Steep slopes, heavy rain and earthquakes trigger landslides. Cracks in the ground, tilting trees and unusual sounds from a slope are warning signs — leave the area.</p></div>
+    <div class="card glass"><h2>📳 Earthquakes — زلزلې</h2>
+      <p>Drop, cover, hold on. Stay away from windows and heavy shelves. After shaking stops, expect aftershocks and check on neighbours, especially the elderly.</p></div>
+  </div>
+
+  <footer>
+    Live earthquake data: <a href="https://earthquake.usgs.gov/">USGS</a> · Map: OpenStreetMap contributors<br>
+    <a href="https://github.com/digitaldrift201-tech/Geohazard-Insight">geohazard-insight on GitHub</a> · Open source, MIT
+  </footer>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map = L.map("map", { worldCopyJump: true }).setView([34.5, 67.5], 3);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  attribution: "&copy; OpenStreetMap contributors", maxZoom: 18
+}).addTo(map);
+
+let quakes = [], layer = L.layerGroup().addTo(map), minMag = 2.5, afgOnly = false;
+const $ = id => document.getElementById(id);
+const nearAfg = q => q.lat > 29 && q.lat < 39 && q.lon > 60 && q.lon < 75;
+const magClass = m => m >= 5.5 ? "m-high" : m >= 4.5 ? "m-mid" : "m-low";
+const magColor = m => m >= 5.5 ? "#ff4646" : m >= 4.5 ? "#ffaa00" : "#00c882";
+
+function render() {
+  const shown = quakes.filter(q => q.mag >= minMag && (!afgOnly || nearAfg(q)));
+  layer.clearLayers();
+  shown.forEach(q => {
+    L.circleMarker([q.lat, q.lon], {
+      radius: Math.max(4, q.mag * 2.2), color: magColor(q.mag),
+      fillColor: magColor(q.mag), fillOpacity: .55, weight: 1
+    }).bindPopup(`<b>M ${q.mag.toFixed(1)}</b> — ${q.place}<br>${new Date(q.time).toLocaleString()}<br>Depth: ${q.depth} km`)
+      .addTo(layer);
+  });
+  $("list").innerHTML = shown.slice(0, 15).map(q => `
+    <div class="quake glass">
+      <div><b>${q.place}</b><small>${new Date(q.time).toLocaleString()} · depth ${q.depth} km</small></div>
+      <div class="mag ${magClass(q.mag)}">${q.mag.toFixed(1)}</div>
+    </div>`).join("") || '<p class="sub">No earthquakes match this filter.</p>';
+}
+
+document.querySelectorAll(".chip").forEach(chip => {
+  chip.addEventListener("click", () => {
+    document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+    chip.classList.add("active");
+    if (chip.dataset.region === "afg") { afgOnly = true; minMag = 2.5; map.setView([34.5, 67.5], 6); }
+    else { afgOnly = false; minMag = parseFloat(chip.dataset.min); }
+    render();
+  });
+});
+
+fetch("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson")
+  .then(r => r.json())
+  .then(data => {
+    quakes = data.features.map(f => ({
+      mag: f.properties.mag, place: f.properties.place, time: f.properties.time,
+      lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1],
+      depth: Math.round(f.geometry.coordinates[2])
+    })).filter(q => q.mag !== null).sort((a, b) => b.time - a.time);
+    $("st-total").textContent = quakes.length;
+    $("st-strong").textContent = quakes.filter(q => q.mag >= 5).length;
+    $("st-max").textContent = Math.max(...quakes.map(q => q.mag)).toFixed(1);
+    $("st-afg").textContent = quakes.filter(nearAfg).length;
+    render();
+  })
+  .catch(() => { $("list").innerHTML = '<p class="sub">Live data could not be loaded. Check your connection and reload.</p>'; });
+</script>
+</body>
+</html>
