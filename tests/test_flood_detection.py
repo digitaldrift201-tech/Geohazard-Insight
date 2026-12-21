@@ -140,7 +140,7 @@ def test_rotated_grid_pixel_area_uses_affine_determinant(tmp_path):
     data = np.full((2, 2), -10.0)
     rotated = Affine(10, 2, 500000, 1, -10, 3800000)
     _write_tif(tmp_path / "before.tif", data, transform=rotated)
-    _write_tif(tmp_path / "after.tif", data, transform=rotated)
+    _write_tif(tmp_path / "after.tif", data - 7.0, transform=rotated)
     report = detect_flood(
         tmp_path / "before.tif", tmp_path / "after.tif", tmp_path / "mask.tif"
     )
