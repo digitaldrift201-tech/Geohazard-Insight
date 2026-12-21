@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "geohazard-insight"
+version = "0.1.0"
+description = "Open-source Python toolkit for satellite-based flood mapping and geospatial disaster analysis."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Mohammad Ghalib Sultani" }]
+dependencies = [
+    "numpy>=1.24",
+    "rasterio>=1.3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+geohazard = "geohazard.cli:main"
+
+[tool.setuptools]
+packages = ["geohazard"]

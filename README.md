@@ -45,3 +45,53 @@ open on a phone.
 ## License
 
 MIT — free to use, copy and improve.
+
+## Python toolkit (v0.1.0)
+
+Open-source Python toolkit for satellite-based flood mapping and
+geospatial disaster analysis. Afghanistan (Logar flood case study) is
+the first test area; the code is written to work for any region.
+
+First module: **flood detection** from Sentinel-1 before/after
+imagery using backscatter change detection.
+
+### Install
+
+```bash
+git clone https://github.com/digitaldrift201-tech/Geohazard-Insight
+cd Geohazard-Insight
+python -m venv .venv
+# Windows: .venv\Scripts\activate   |   Linux/macOS: source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+### Quickstart (synthetic sample data)
+
+```bash
+python examples/make_sample.py
+geohazard info sample_data/before.tif
+geohazard flood sample_data/before.tif sample_data/after.tif --out flood_mask.tif
+pytest -q
+```
+
+`geohazard flood` writes a GeoTIFF mask (1 = likely flooded) that
+opens in QGIS, and prints a report with flooded area, method and
+limitations.
+
+### Limitations — read before trusting a result
+
+This is an approximation, not an exact diagnosis. Vegetation, urban
+areas, smooth bare ground and permanent water can mislead Sentinel-1
+backscatter. Always record the data source, dates, CRS and method,
+and validate against reference or field data where possible.
+
+### Roadmap
+
+- v0.1: flood detection (this release), raster info, CLI, tests
+- v0.2: Sentinel-1 search via STAC, GeoJSON export, analysis reports,
+  test areas in other countries
+- Later: drought and landslide modules, API (FastAPI), web map,
+  possible QGIS plugin
+
+Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and
+the starter ideas in [docs/first-issues.md](docs/first-issues.md).
