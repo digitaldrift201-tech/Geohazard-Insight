@@ -1,18 +1,9 @@
 """First flood-detection module: Sentinel-1 change detection.
 
-Idea: calm open water reflects radar away from the satellite, so a
-flooded pixel usually shows a sharp *drop* in backscatter (in dB)
-compared with before the flood. Comparing a "before" and an "after"
-Sentinel-1 image and flagging pixels whose backscatter dropped by at
-least ``drop_threshold_db`` gives a first, rough flood-extent mask.
-
-Honesty note (also in the project plan): this is an approximation, not
-an exact diagnosis. Vegetation, urban areas, smooth bare ground and
-permanent water can all mislead the signal, so every result must be
-reported together with its method and limitations, and checked
-against reference or field data where possible.
+This is a first-pass approximation based on a drop in radar backscatter.
+It is not a validated flood product: vegetation, urban areas, smooth
+bare ground and permanent water can produce false positives/negatives.
 """
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -33,11 +24,7 @@ def flood_mask(
     after_db: np.ndarray,
     drop_threshold_db: float = 3.0,
 ) -> np.ndarray:
-    """Boolean mask of pixels whose backscatter dropped sharply.
-
-    ``before_db`` and ``after_db`` are same-shape arrays of backscatter
-    in decibels. Pixels that are NaN in either image are never flagged.
-    """
+    """Return True where backscatter drops by at least the threshold."""
     before = np.asarray(before_db, dtype=float)
     after = np.asarray(after_db, dtype=float)
     if before.shape != after.shape:
@@ -45,16 +32,58 @@ def flood_mask(
             f"Before/after shapes differ: {before.shape} vs {after.shape}. "
             "Clip both images to the same area and resolution first."
         )
-    if drop_threshold_db <= 0:
-        raise ValueError("drop_threshold_db must be positive (a drop in dB).")
+    if not np.isfinite(drop_threshold_db) or drop_threshold_db <= 0:
+        raise ValueError("drop_threshold_db must be a finite positive number.")
     change = after - before
-    return np.isfinite(change) & (change <= -drop_threshold_db)
+    return np.isfinite(before) & np.isfinite(after) & (change <= -drop_threshold_db)
 
 
 def flood_area_km2(mask: np.ndarray, pixel_width_m: float, pixel_height_m: float) -> float:
     """Area covered by True pixels, in square kilometres."""
-    pixel_km2 = abs(pixel_width_m * pixel_height_m) / 1_000_000
+    if not np.isfinite(pixel_width_m) or not np.isfinite(pixel_height_m):
+        raise ValueError("Pixel dimensions must be finite.")
+    if pixel_width_m <= 0 or pixel_height_m <= 0:
+        raise ValueError("Pixel dimensions must be positive.")
+    pixel_km2 = (pixel_width_m * pixel_height_m) / 1_000_000
     return float(np.count_nonzero(mask)) * pixel_km2
+
+
+def _validate_aligned_projected_rasters(before_src, after_src) -> float:
+    """Validate grid alignment and return pixel area in square metres."""
+    if (before_src.width, before_src.height) != (after_src.width, after_src.height):
+        raise ValueError(
+            "Before/after images have different sizes: "
+            f"{before_src.width}x{before_src.height} vs "
+            f"{after_src.width}x{after_src.height}. "
+            "Clip both to the same area and resolution first."
+        )
+    if before_src.crs is None or after_src.crs is None:
+        raise ValueError("Both rasters must define a CRS.")
+    if before_src.crs != after_src.crs:
+        raise ValueError("Before/after rasters use different coordinate reference systems.")
+    if before_src.transform != after_src.transform:
+        raise ValueError(
+            "Before/after rasters are not aligned (different affine transforms). "
+            "Reproject and resample them to the same grid first."
+        )
+    crs = before_src.crs
+    if not crs.is_projected:
+        raise ValueError(
+            "Area calculation requires a projected CRS with metre units; "
+            "geographic coordinates in degrees are not supported."
+        )
+    axes = crs.axis_info
+    if len(axes) < 2 or any(
+        axis.unit_conversion_factor is None
+        or not np.isclose(axis.unit_conversion_factor, 1.0)
+        for axis in axes[:2]
+    ):
+        raise ValueError("Area calculation requires projected CRS axes measured in metres.")
+    transform = before_src.transform
+    pixel_area_m2 = abs(transform.a * transform.e - transform.b * transform.d)
+    if not np.isfinite(pixel_area_m2) or pixel_area_m2 <= 0:
+        raise ValueError("Raster transform has an invalid pixel area.")
+    return float(pixel_area_m2)
 
 
 def detect_flood(
@@ -63,46 +92,52 @@ def detect_flood(
     out_path: str | Path,
     drop_threshold_db: float = 3.0,
 ) -> dict:
-    """Run change detection on two GeoTIFFs and write a flood mask.
+    """Create a flood mask GeoTIFF (1=flood, 0=valid non-flood, 255=NoData).
 
-    The output GeoTIFF has one band: 1 = likely flooded, 0 = not.
-    Returns a small report dict (area, pixel counts, method,
-    limitations) so callers can record how the result was made.
+    Both inputs must be aligned, projected GeoTIFFs in metre units. The
+    report distinguishes valid and excluded pixels so NoData is not
+    confused with valid non-flood observations.
     """
-    for p in (before_path, after_path):
-        if not Path(p).exists():
-            raise FileNotFoundError(f"No such file: {p}")
+    for path in (before_path, after_path):
+        if not Path(path).exists():
+            raise FileNotFoundError(f"No such file: {path}")
+    if not np.isfinite(drop_threshold_db) or drop_threshold_db <= 0:
+        raise ValueError("drop_threshold_db must be a finite positive number.")
 
     with rasterio.open(before_path) as before_src, rasterio.open(after_path) as after_src:
-        if (before_src.width, before_src.height) != (after_src.width, after_src.height):
-            raise ValueError(
-                "Before/after images have different sizes: "
-                f"{before_src.width}x{before_src.height} vs "
-                f"{after_src.width}x{after_src.height}. "
-                "Clip both to the same area and resolution first."
-            )
-        before = before_src.read(1).astype(float)
-        after = after_src.read(1).astype(float)
-        for arr, src in ((before, before_src), (after, after_src)):
-            if src.nodata is not None:
-                arr[arr == src.nodata] = np.nan
+        pixel_area_m2 = _validate_aligned_projected_rasters(before_src, after_src)
+        before = before_src.read(1).astype(np.float64)
+        after = after_src.read(1).astype(np.float64)
+        valid = (
+            (before_src.read_masks(1) > 0)
+            & (after_src.read_masks(1) > 0)
+            & np.isfinite(before)
+            & np.isfinite(after)
+        )
         profile = before_src.profile.copy()
-        resolution = before_src.res
 
-    mask = flood_mask(before, after, drop_threshold_db)
+    flood = flood_mask(before, after, drop_threshold_db) & valid
+    output = np.full(flood.shape, 255, dtype=np.uint8)
+    output[valid] = 0
+    output[flood] = 1
 
-    profile.update(count=1, dtype="uint8", nodata=0)
+    profile.update(count=1, dtype="uint8", nodata=255)
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     with rasterio.open(out_path, "w", **profile) as dst:
-        dst.write(mask.astype("uint8"), 1)
+        dst.write(output, 1)
 
+    valid_pixels = int(np.count_nonzero(valid))
+    flooded_pixels = int(np.count_nonzero(flood))
+    excluded_pixels = int(flood.size - valid_pixels)
+    flood_area = flooded_pixels * pixel_area_m2 / 1_000_000
     return {
         "output": str(out_path),
-        "flooded_pixels": int(np.count_nonzero(mask)),
-        "total_pixels": int(mask.size),
-        "flood_area_km2": round(flood_area_km2(mask, resolution[0], resolution[1]), 4),
-        "method": (
-            f"Sentinel-1 backscatter change detection, "
-            f"drop >= {drop_threshold_db} dB"
-        ),
+        "flooded_pixels": flooded_pixels,
+        "valid_pixels": valid_pixels,
+        "excluded_pixels": excluded_pixels,
+        "total_pixels": int(flood.size),
+        "flood_area_km2": round(float(flood_area), 6),
+        "method": f"Sentinel-1 backscatter change detection, drop >= {drop_threshold_db} dB",
         "limitations": LIMITATIONS,
     }
