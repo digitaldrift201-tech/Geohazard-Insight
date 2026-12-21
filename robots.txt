@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://digitaldrift201-tech.github.io/Geohazard-Insight/sitemap.xml
