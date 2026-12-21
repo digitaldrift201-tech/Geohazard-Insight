@@ -119,11 +119,28 @@ def test_detect_flood_rejects_geographic_crs_for_area(tmp_path):
         detect_flood(tmp_path / "before.tif", tmp_path / "after.tif", tmp_path / "mask.tif")
 
 
+@pytest.mark.parametrize(
+    "crs",
+    [
+        "EPSG:2227",  # US survey foot
+        "+proj=utm +zone=42 +datum=WGS84 +units=ft +type=crs",  # international foot
+        "+proj=utm +zone=42 +datum=WGS84 +units=km +type=crs",
+    ],
+)
+def test_detect_flood_rejects_non_metre_projected_crs(tmp_path, crs):
+    data = np.full((2, 2), -10.0)
+    _write_tif(tmp_path / "before.tif", data, crs=crs)
+    _write_tif(tmp_path / "after.tif", data, crs=crs)
+    with pytest.raises(ValueError, match="measured in metres"):
+        detect_flood(tmp_path / "before.tif", tmp_path / "after.tif", tmp_path / "mask.tif")
+    assert not (tmp_path / "mask.tif").exists()
+
+
 def test_rotated_grid_pixel_area_uses_affine_determinant(tmp_path):
     data = np.full((2, 2), -10.0)
     rotated = Affine(10, 2, 500000, 1, -10, 3800000)
     _write_tif(tmp_path / "before.tif", data, transform=rotated)
-    _write_tif(tmp_path / "after.tif", data, transform=rotated)
+    _write_tif(tmp_path / "after.tif", data - 7.0, transform=rotated)
     report = detect_flood(
         tmp_path / "before.tif", tmp_path / "after.tif", tmp_path / "mask.tif"
     )

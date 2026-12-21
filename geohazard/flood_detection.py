@@ -72,13 +72,12 @@ def _validate_aligned_projected_rasters(before_src, after_src) -> float:
             "Area calculation requires a projected CRS with metre units; "
             "geographic coordinates in degrees are not supported."
         )
-    axes = crs.axis_info
-    if len(axes) < 2 or any(
-        axis.unit_conversion_factor is None
-        or not np.isclose(axis.unit_conversion_factor, 1.0)
-        for axis in axes[:2]
-    ):
-        raise ValueError("Area calculation requires projected CRS axes measured in metres.")
+    unit_name, metres_per_unit = crs.linear_units_factor
+    if not np.isclose(metres_per_unit, 1.0, rtol=0.0, atol=1e-9):
+        raise ValueError(
+            "Area calculation requires projected CRS axes measured in metres; "
+            f"got '{unit_name}' ({metres_per_unit} m per unit)."
+        )
     transform = before_src.transform
     pixel_area_m2 = abs(transform.a * transform.e - transform.b * transform.d)
     if not np.isfinite(pixel_area_m2) or pixel_area_m2 <= 0:
