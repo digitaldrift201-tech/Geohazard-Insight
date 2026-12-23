@@ -381,8 +381,8 @@ $("light-chip").addEventListener("click", () => {
   render({ announce: true });
   loadData({ force: true });
 });
-$("refresh").addEventListener("click", () => loadData({ force: true }));
-$("retry").addEventListener("click", () => loadData({ force: true }));
+$("refresh").addEventListener("click", () => loadData());
+$("retry").addEventListener("click", () => loadData());
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && !loading && lastSuccessfulLoadAt &&
       Date.now() - lastSuccessfulLoadAt >= BASE_REFRESH_MS && Date.now() >= nextAutoRefreshAt) {
