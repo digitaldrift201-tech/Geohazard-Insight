@@ -60,6 +60,19 @@
   footer { margin-top: 2rem; color: rgba(255,255,255,.6); font-size: .85rem; text-align: center; line-height: 1.7; }
   footer a { color: #ffd970; }
   .leaflet-popup-content { font-family: inherit; }
+  .statusbar { padding: .8rem 1.1rem; margin-bottom: 1rem; display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; align-items: center; font-size: .9rem; color: rgba(255,255,255,.85); }
+  .statusbar .spacer { flex: 1; }
+  .errorbar { display: none; padding: .8rem 1.1rem; margin-bottom: 1rem; background: rgba(255,70,70,.22); border: 1px solid rgba(255,120,120,.55); border-radius: 20px; font-size: .95rem; }
+  .errorbar.show { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+  button.small { background: rgba(255,255,255,.92); color: #101a2e; border: none; cursor: pointer; padding: .35rem 1rem; border-radius: 999px; font-family: inherit; font-weight: 700; font-size: .9rem; }
+  .chip:disabled { opacity: .4; cursor: not-allowed; }
+  .chip:focus-visible, button.small:focus-visible, button.quake:focus-visible { outline: 3px solid #ffd970; outline-offset: 2px; }
+  .note { display: none; color: #ffd970; font-size: .9rem; margin: -.4rem 0 1rem; line-height: 1.55; }
+  .note.show { display: block; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+  .controls-label { color: rgba(255,255,255,.65); font-size: .82rem; text-transform: uppercase; letter-spacing: .06em; margin-bottom: .35rem; }
+  button.quake { width: 100%; text-align: left; color: #fff; font-family: inherit; font-size: 1rem; cursor: pointer; }
+  @media (max-width: 560px) { #map { height: 360px; } .stat b { font-size: 1.35rem; } }
 </style>
 </head>
 <body>
@@ -69,18 +82,36 @@
   <span dir="rtl">د سېلابونو، وچکالۍ، ځمکښوېدنې او زلزلو د خطرونو نقشه، تحلیل او خبرتیا</span></p>
 
   <div class="stats">
-    <div class="stat glass"><b id="st-total">…</b><span>earthquakes (7 days, M2.5+)</span></div>
+    <div class="stat glass"><b id="st-total">…</b><span id="st-total-label">earthquakes (7 days, M2.5+)</span></div>
     <div class="stat glass"><b id="st-strong">…</b><span>strong (M5+)</span></div>
     <div class="stat glass"><b id="st-max">…</b><span>strongest magnitude</span></div>
     <div class="stat glass"><b id="st-afg">…</b><span>near Afghanistan</span></div>
   </div>
 
-  <div class="chips">
-    <button class="chip active" data-min="2.5">All M2.5+</button>
-    <button class="chip" data-min="4.5">M4.5+</button>
-    <button class="chip" data-min="5.5">M5.5+</button>
-    <button class="chip" data-region="afg">Afghanistan region</button>
+  <div class="statusbar glass">
+    <span id="usgs-time">USGS data: loading…</span>
+    <span id="loaded-time"></span>
+    <span class="spacer"></span>
+    <button class="small" id="refresh" type="button">Refresh</button>
   </div>
+  <div id="live-status" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+  <div class="errorbar" id="errorbar" role="alert">
+    <span id="error-text">Live data could not be loaded.</span>
+    <button class="small" id="retry" type="button">Retry</button>
+  </div>
+
+  <p class="controls-label">Magnitude</p>
+  <div class="chips" role="group" aria-label="Magnitude filter">
+    <button class="chip active" data-min="2.5" aria-pressed="true">All M2.5+</button>
+    <button class="chip" data-min="4.5" aria-pressed="false">M4.5+</button>
+    <button class="chip" data-min="5.5" aria-pressed="false">M5.5+</button>
+  </div>
+  <p class="controls-label">Region &amp; connection</p>
+  <div class="chips" role="group" aria-label="Region and connection options">
+    <button class="chip" id="region-chip" aria-pressed="false">Afghanistan region</button>
+    <button class="chip" id="light-chip" aria-pressed="false">Lightweight M4.5+ (slow internet)</button>
+  </div>
+  <p class="note" id="light-note">Lightweight mode loads only M4.5+ earthquakes to save data. Smaller earthquakes are excluded in this mode, even if a lower magnitude filter is selected.</p>
 
   <div class="mapbox glass"><div id="map"></div></div>
 
@@ -112,54 +143,254 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   attribution: "&copy; OpenStreetMap contributors", maxZoom: 18
 }).addTo(map);
 
-let quakes = [], layer = L.layerGroup().addTo(map), minMag = 2.5, afgOnly = false;
+const FEEDS = {
+  full: "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson",
+  light: "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson"
+};
+let quakes = [], dataMode = null, lastSuccessfulLoadAt = 0, nextAutoRefreshAt = 0, lastDataSignature = "", layer = L.layerGroup().addTo(map);
+let markers = new Map(), selectedId = null;
+let minMag = 2.5, afgOnly = false, lightweight = false, savedMinMag = null;
+let activeController = null, requestSequence = 0, loading = false;
+let consecutiveFailures = 0, autoRefreshTimer = null, rebuildingMarkers = false;
+const REQUEST_TIMEOUT_MS = 18000, BASE_REFRESH_MS = 5 * 60 * 1000, MAX_REFRESH_MS = 30 * 60 * 1000;
 const $ = id => document.getElementById(id);
 const nearAfg = q => q.lat > 29 && q.lat < 39 && q.lon > 60 && q.lon < 75;
 const magClass = m => m >= 5.5 ? "m-high" : m >= 4.5 ? "m-mid" : "m-low";
 const magColor = m => m >= 5.5 ? "#ff4646" : m >= 4.5 ? "#ffaa00" : "#00c882";
+const esc = t => String(t).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = t => new Date(t).toLocaleString();
 
-function render() {
-  const shown = quakes.filter(q => q.mag >= minMag && (!afgOnly || nearAfg(q)));
-  layer.clearLayers();
-  shown.forEach(q => {
-    L.circleMarker([q.lat, q.lon], {
-      radius: Math.max(4, q.mag * 2.2), color: magColor(q.mag),
-      fillColor: magColor(q.mag), fillOpacity: .55, weight: 1
-    }).bindPopup(`<b>M ${q.mag.toFixed(1)}</b> — ${q.place}<br>${new Date(q.time).toLocaleString()}<br>Depth: ${q.depth} km`)
-      .addTo(layer);
-  });
-  $("list").innerHTML = shown.slice(0, 15).map(q => `
-    <div class="quake glass">
-      <div><b>${q.place}</b><small>${new Date(q.time).toLocaleString()} · depth ${q.depth} km</small></div>
-      <div class="mag ${magClass(q.mag)}">${q.mag.toFixed(1)}</div>
-    </div>`).join("") || '<p class="sub">No earthquakes match this filter.</p>';
+function shownQuakes() { return quakes.filter(q => q.mag >= minMag && (!afgOnly || nearAfg(q))); }
+function announce(message) { if ($("live-status")) $("live-status").textContent = message; }
+function captureListFocus() {
+  const active = document.activeElement;
+  return active && active.matches && active.matches("button.quake") ? active.dataset.id : null;
+}
+function restoreListFocus(id) {
+  if (!id) return;
+  const button = Array.from(document.querySelectorAll("button.quake")).find(el => el.dataset.id === id);
+  if (button) button.focus({ preventScroll: true });
+  else if ($("list")) { $("list").setAttribute("tabindex", "-1"); $("list").focus({ preventScroll: true }); }
 }
 
-document.querySelectorAll(".chip").forEach(chip => {
+function render(options = {}) {
+  const focusId = captureListFocus();
+  const shown = shownQuakes();
+  rebuildingMarkers = true;
+  layer.clearLayers();
+  markers = new Map();
+  shown.forEach(q => {
+    const popup = "<b>M " + q.mag.toFixed(1) + "</b> — " + esc(q.place) + "<br>" + fmt(q.time) +
+      "<br>Depth: " + (q.depth === null ? "Unknown" : q.depth) + " km";
+    const marker = L.circleMarker([q.lat, q.lon], {
+      radius: Math.max(4, q.mag * 2.2), color: magColor(q.mag),
+      fillColor: magColor(q.mag), fillOpacity: .55, weight: 1
+    }).bindPopup(popup);
+    marker.on("click", () => { selectedId = q.id; });
+    marker.on("popupclose", () => {
+      if (!rebuildingMarkers && selectedId === q.id) selectedId = null;
+    });
+    marker.addTo(layer);
+    markers.set(q.id, marker);
+  });
+  rebuildingMarkers = false;
+  if (selectedId && markers.has(selectedId)) markers.get(selectedId).openPopup();
+  else selectedId = null;
+
+  if (!shown.length) {
+    $("list").innerHTML = '<p class="sub">' + (lightweight && afgOnly
+      ? "No M4.5+ earthquakes near Afghanistan in the past 7 days. Smaller earthquakes exist but are excluded in lightweight mode — turn it off to see them."
+      : "No earthquakes match these filters in the past 7 days.") + "</p>";
+    if (options.announce) announce("0 earthquakes shown.");
+    return;
+  }
+
+  $("list").innerHTML = shown.slice(0, 15).map(q => {
+    const depthText = q.depth === null ? "unknown" : q.depth + " km";
+    const visible = q.place + " " + fmt(q.time) + " · depth " + depthText + " " + q.mag.toFixed(1);
+    return '<button type="button" class="quake glass" data-id="' + esc(q.id) +
+      '" aria-label="' + esc(visible) + '. Show on map">' +
+      '<span><b>' + esc(q.place) + '</b><small>' + fmt(q.time) + ' · depth ' + depthText +
+      '</small></span><span class="mag ' + magClass(q.mag) + '">' + q.mag.toFixed(1) + '</span></button>';
+  }).join("");
+
+  document.querySelectorAll("button.quake").forEach(btn => {
+    btn.addEventListener("click", () => selectQuake(btn.dataset.id));
+  });
+  restoreListFocus(focusId);
+  if (options.announce) announce(shown.length + " earthquakes shown.");
+}
+
+function selectQuake(id) {
+  const q = quakes.find(x => x.id === id), marker = markers.get(id);
+  if (!q || !marker) return;
+  selectedId = id;
+  map.setView([q.lat, q.lon], Math.max(map.getZoom(), 6));
+  marker.openPopup();
+  const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  $("map").scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "center" });
+  announce("Selected magnitude " + q.mag.toFixed(1) + " earthquake near " + q.place + ".");
+}
+
+function syncModeControls() {
+  $("light-chip").classList.toggle("active", lightweight);
+  $("light-chip").setAttribute("aria-pressed", String(lightweight));
+  $("light-note").classList.toggle("show", lightweight);
+  document.querySelectorAll("[data-min]").forEach(c => {
+    const disabled = lightweight && parseFloat(c.dataset.min) < 4.5;
+    c.disabled = disabled;
+    if (disabled) c.title = "Excluded in lightweight M4.5+ mode";
+    else c.removeAttribute("title");
+    const active = parseFloat(c.dataset.min) === minMag;
+    c.classList.toggle("active", active);
+    c.setAttribute("aria-pressed", String(active));
+  });
+}
+
+function updateStats() {
+  $("st-total").textContent = quakes.length;
+  $("st-total-label").textContent = lightweight ? "earthquakes (7 days, M4.5+ lightweight)" : "earthquakes (7 days, M2.5+)";
+  $("st-strong").textContent = quakes.filter(q => q.mag >= 5).length;
+  $("st-max").textContent = quakes.length ? Math.max(...quakes.map(q => q.mag)).toFixed(1) : "—";
+  $("st-afg").textContent = quakes.filter(nearAfg).length;
+}
+function showError(message) { $("error-text").textContent = message; $("errorbar").classList.add("show"); }
+function hideError() { $("errorbar").classList.remove("show"); }
+function setLoading(value) {
+  loading = value;
+  $("refresh").textContent = value ? "Refreshing…" : "Refresh";
+}
+
+function validateFeed(data) {
+  if (!data || !data.metadata || !Array.isArray(data.features)) throw new Error("The USGS response has an unexpected format.");
+  const valid = [];
+  for (const f of data.features) {
+    const p = f && f.properties, coords = f && f.geometry && f.geometry.coordinates;
+    const mag = p && p.mag, time = p && p.time;
+    const lon = Array.isArray(coords) ? coords[0] : undefined;
+    const lat = Array.isArray(coords) ? coords[1] : undefined;
+    const rawDepth = Array.isArray(coords) ? coords[2] : undefined;
+    if (!f || typeof f.id !== "string" || !f.id || !p ||
+        typeof mag !== "number" || !Number.isFinite(mag) ||
+        typeof time !== "number" || !Number.isFinite(time) ||
+        typeof lon !== "number" || !Number.isFinite(lon) ||
+        typeof lat !== "number" || !Number.isFinite(lat) ||
+        lon < -180 || lon > 180 || lat < -90 || lat > 90 || valid.some(q => q.id === f.id)) continue;
+    valid.push({
+      id: f.id, mag, time,
+      place: typeof p.place === "string" && p.place.trim() ? p.place : "Unknown location",
+      lon, lat, depth: typeof rawDepth === "number" && Number.isFinite(rawDepth) ? Math.round(rawDepth) : null
+    });
+  }
+  if (data.features.length && !valid.length) throw new Error("The USGS response contained no valid earthquake records.");
+  return valid.sort((a, b) => b.time - a.time);
+}
+
+async function loadData(options = {}) {
+  const force = options.force === true;
+  if (loading && !force) return;
+  if (activeController) activeController.abort();
+  const controller = new AbortController();
+  activeController = controller;
+  const sequence = ++requestSequence, requestedMode = lightweight;
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  setLoading(true);
+  try {
+    const res = await fetch(requestedMode ? FEEDS.light : FEEDS.full, { cache: "no-store", signal: controller.signal });
+    if (!res.ok) throw new Error("USGS feed returned " + res.status);
+    const data = await res.json();
+    if (sequence !== requestSequence || requestedMode !== lightweight) return;
+    const nextQuakes = validateFeed(data);
+    const nextSignature = nextQuakes.map(q => q.id + ":" + q.mag).join("|");
+    quakes = nextQuakes;
+    dataMode = requestedMode;
+    lightweight = requestedMode;
+    syncModeControls();
+    lastSuccessfulLoadAt = Date.now();
+    const dataChanged = nextSignature !== lastDataSignature;
+    lastDataSignature = nextSignature;
+    const generated = Number(data.metadata.generated);
+    $("usgs-time").textContent = Number.isFinite(generated) ? "Data generated by USGS at " + fmt(generated) : "USGS data loaded";
+    $("loaded-time").textContent = "Loaded at " + fmt(Date.now());
+    hideError();
+    updateStats();
+    render({ announce: dataChanged });
+    consecutiveFailures = 0;
+  } catch (e) {
+    if (sequence !== requestSequence) return;
+    consecutiveFailures++;
+    if (dataMode !== null) {
+      lightweight = dataMode;
+      if (!lightweight && savedMinMag !== null) { minMag = savedMinMag; savedMinMag = null; }
+      if (lightweight && minMag < 4.5) minMag = 4.5;
+      syncModeControls();
+      updateStats();
+      render();
+    }
+    showError(controller.signal.aborted
+      ? "The data request timed out or was superseded. Check your connection and retry."
+      : "Refresh failed — showing the previously loaded data. Check your connection and retry.");
+    if (!quakes.length) {
+      $("usgs-time").textContent = "USGS data unavailable";
+      $("list").innerHTML = '<p class="sub">No data yet. Use Retry above.</p>';
+    }
+  } finally {
+    clearTimeout(timeout);
+    if (sequence === requestSequence) {
+      activeController = null;
+      setLoading(false);
+      scheduleAutoRefresh();
+    }
+  }
+}
+
+function scheduleAutoRefresh() {
+  if (autoRefreshTimer) clearTimeout(autoRefreshTimer);
+  const delay = Math.min(BASE_REFRESH_MS * Math.pow(2, consecutiveFailures), MAX_REFRESH_MS);
+  nextAutoRefreshAt = Date.now() + delay;
+  autoRefreshTimer = setTimeout(() => {
+    if (document.hidden) { scheduleAutoRefresh(); return; }
+    loadData();
+  }, delay);
+}
+
+document.querySelectorAll("[data-min]").forEach(chip => {
   chip.addEventListener("click", () => {
-    document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
-    chip.classList.add("active");
-    if (chip.dataset.region === "afg") { afgOnly = true; minMag = 2.5; map.setView([34.5, 67.5], 6); }
-    else { afgOnly = false; minMag = parseFloat(chip.dataset.min); }
-    render();
+    if (chip.disabled) return;
+    document.querySelectorAll("[data-min]").forEach(c => { c.classList.remove("active"); c.setAttribute("aria-pressed", "false"); });
+    chip.classList.add("active"); chip.setAttribute("aria-pressed", "true");
+    minMag = parseFloat(chip.dataset.min);
+    render({ announce: true });
   });
 });
-
-fetch("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson")
-  .then(r => r.json())
-  .then(data => {
-    quakes = data.features.map(f => ({
-      mag: f.properties.mag, place: f.properties.place, time: f.properties.time,
-      lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1],
-      depth: Math.round(f.geometry.coordinates[2])
-    })).filter(q => q.mag !== null).sort((a, b) => b.time - a.time);
-    $("st-total").textContent = quakes.length;
-    $("st-strong").textContent = quakes.filter(q => q.mag >= 5).length;
-    $("st-max").textContent = Math.max(...quakes.map(q => q.mag)).toFixed(1);
-    $("st-afg").textContent = quakes.filter(nearAfg).length;
-    render();
-  })
-  .catch(() => { $("list").innerHTML = '<p class="sub">Live data could not be loaded. Check your connection and reload.</p>'; });
+$("region-chip").addEventListener("click", () => {
+  afgOnly = !afgOnly;
+  $("region-chip").classList.toggle("active", afgOnly);
+  $("region-chip").setAttribute("aria-pressed", String(afgOnly));
+  if (afgOnly) map.setView([34.5, 67.5], 6);
+  render({ announce: true });
+});
+$("light-chip").addEventListener("click", () => {
+  const nextMode = !lightweight;
+  if (nextMode && minMag < 4.5) savedMinMag = minMag;
+  lightweight = nextMode;
+  syncModeControls();
+  if (lightweight && minMag < 4.5) minMag = 4.5;
+  if (!lightweight && savedMinMag !== null) { minMag = savedMinMag; savedMinMag = null; }
+  syncModeControls();
+  render({ announce: true });
+  loadData({ force: true });
+});
+$("refresh").addEventListener("click", () => loadData());
+$("retry").addEventListener("click", () => loadData());
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !loading && lastSuccessfulLoadAt &&
+      Date.now() - lastSuccessfulLoadAt >= BASE_REFRESH_MS && Date.now() >= nextAutoRefreshAt) {
+    if (autoRefreshTimer) clearTimeout(autoRefreshTimer);
+    loadData();
+  }
+});
+loadData();
 </script>
 </body>
 </html>
