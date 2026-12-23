@@ -1,8 +1,12 @@
+import hashlib
+import os
+
 import numpy as np
 import pytest
 import rasterio
 from rasterio.transform import Affine, from_origin
 
+from geohazard.cli import main
 from geohazard.flood_detection import detect_flood, flood_area_km2, flood_mask
 
 
@@ -146,3 +150,129 @@ def test_rotated_grid_pixel_area_uses_affine_determinant(tmp_path):
     )
     # |10 * -10 - 2 * 1| = 102 m² per pixel; four pixels = 408 m².
     assert report["flood_area_km2"] == pytest.approx(0.000408)
+
+
+# --- GHI-02: output path safety -------------------------------------------
+
+
+def _sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+@pytest.fixture
+def rasters(tmp_path):
+    before = np.full((4, 4), -10.0)
+    after = np.full((4, 4), -17.0)
+    _write_tif(tmp_path / "before.tif", before)
+    _write_tif(tmp_path / "after.tif", after)
+    return tmp_path / "before.tif", tmp_path / "after.tif"
+
+
+def _assert_rejected(before, after, out):
+    hashes = (_sha(before), _sha(after))
+    with pytest.raises(ValueError, match="same file as the"):
+        detect_flood(before, after, out)
+    assert (_sha(before), _sha(after)) == hashes
+
+
+@pytest.mark.parametrize("which", [0, 1])
+def test_output_same_path_as_input_is_rejected(rasters, which):
+    _assert_rejected(*rasters, rasters[which])
+
+
+@pytest.mark.parametrize("which", [0, 1])
+def test_output_relative_equivalent_is_rejected(rasters, which, monkeypatch):
+    (rasters[0].parent / "sub").mkdir()
+    monkeypatch.chdir(rasters[0].parent)
+    rel = ("./sub/../before.tif", "sub/../after.tif")[which]
+    _assert_rejected(*rasters, rel)
+
+
+def test_output_relative_vs_absolute_is_rejected(rasters, monkeypatch):
+    monkeypatch.chdir(rasters[0].parent)
+    hashes = (_sha(rasters[0]), _sha(rasters[1]))
+    with pytest.raises(ValueError, match="same file as the 'before'"):
+        detect_flood("before.tif", "after.tif", rasters[0])
+    assert (_sha(rasters[0]), _sha(rasters[1])) == hashes
+
+
+@pytest.mark.parametrize("which", [0, 1])
+def test_output_symlink_to_input_is_rejected(rasters, which):
+    link = rasters[0].parent / "link.tif"
+    try:
+        os.symlink(rasters[which], link)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks not supported here")
+    _assert_rejected(*rasters, link)
+    assert link.is_symlink()
+
+
+def test_output_symlink_chain_is_rejected(rasters):
+    d = rasters[0].parent
+    try:
+        os.symlink(rasters[0], d / "one.tif")
+        os.symlink(d / "one.tif", d / "two.tif")
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks not supported here")
+    _assert_rejected(*rasters, d / "two.tif")
+
+
+def test_output_inside_symlinked_directory_is_rejected(rasters):
+    d = rasters[0].parent
+    try:
+        os.symlink(d, d / "dirlink", target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks not supported here")
+    _assert_rejected(*rasters, d / "dirlink" / "after.tif")
+
+
+@pytest.mark.parametrize("which", [0, 1])
+def test_output_hard_link_to_input_is_rejected(rasters, which):
+    link = rasters[0].parent / "hard.tif"
+    try:
+        os.link(rasters[which], link)
+    except (OSError, NotImplementedError, AttributeError):
+        pytest.skip("hard links not supported here")
+    _assert_rejected(*rasters, link)
+
+
+def test_rejection_writes_nothing(rasters):
+    d = rasters[0].parent
+    before_listing = sorted(p.name for p in d.iterdir())
+    with pytest.raises(ValueError):
+        detect_flood(*rasters, rasters[0])
+    assert sorted(p.name for p in d.iterdir()) == before_listing
+
+
+def test_new_output_path_still_works(rasters):
+    out = rasters[0].parent / "newdir" / "mask.tif"
+    report = detect_flood(*rasters, out)
+    assert out.exists() and report["flooded_pixels"] == 16
+
+
+def test_existing_unrelated_output_is_still_overwritten(rasters):
+    out = rasters[0].parent / "mask.tif"
+    out.write_bytes(b"old")
+    detect_flood(*rasters, out)
+    assert out.read_bytes() != b"old"
+
+
+def test_dangling_symlink_output_behaviour_is_unchanged(rasters):
+    d = rasters[0].parent
+    try:
+        os.symlink(d / "target.tif", d / "dangling.tif")
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks not supported here")
+    detect_flood(*rasters, d / "dangling.tif")
+    assert (d / "target.tif").exists()
+
+
+@pytest.mark.parametrize("which", [0, 1])
+def test_cli_rejects_output_that_is_an_input(rasters, which, capsys):
+    hashes = (_sha(rasters[0]), _sha(rasters[1]))
+    code = main(["flood", str(rasters[0]), str(rasters[1]), "--out", str(rasters[which])])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert captured.err.startswith("Error: Output path")
+    assert "Traceback" not in captured.err
+    assert (_sha(rasters[0]), _sha(rasters[1])) == hashes
