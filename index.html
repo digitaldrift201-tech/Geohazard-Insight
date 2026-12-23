@@ -147,7 +147,7 @@ const FEEDS = {
   full: "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson",
   light: "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson"
 };
-let quakes = [], layer = L.layerGroup().addTo(map);
+let quakes = [], dataMode = null, lastSuccessfulLoadAt = 0, nextAutoRefreshAt = 0, lastDataSignature = "", layer = L.layerGroup().addTo(map);
 let markers = new Map(), selectedId = null;
 let minMag = 2.5, afgOnly = false, lightweight = false, savedMinMag = null;
 let activeController = null, requestSequence = 0, loading = false;
@@ -170,9 +170,10 @@ function restoreListFocus(id) {
   if (!id) return;
   const button = Array.from(document.querySelectorAll("button.quake")).find(el => el.dataset.id === id);
   if (button) button.focus({ preventScroll: true });
+  else if ($("list")) { $("list").setAttribute("tabindex", "-1"); $("list").focus({ preventScroll: true }); }
 }
 
-function render() {
+function render(options = {}) {
   const focusId = captureListFocus();
   const shown = shownQuakes();
   rebuildingMarkers = true;
@@ -200,7 +201,7 @@ function render() {
     $("list").innerHTML = '<p class="sub">' + (lightweight && afgOnly
       ? "No M4.5+ earthquakes near Afghanistan in the past 7 days. Smaller earthquakes exist but are excluded in lightweight mode — turn it off to see them."
       : "No earthquakes match these filters in the past 7 days.") + "</p>";
-    announce("0 earthquakes shown.");
+    if (options.announce) announce("0 earthquakes shown.");
     return;
   }
 
@@ -217,7 +218,7 @@ function render() {
     btn.addEventListener("click", () => selectQuake(btn.dataset.id));
   });
   restoreListFocus(focusId);
-  announce(shown.length + " earthquakes shown.");
+  if (options.announce) announce(shown.length + " earthquakes shown.");
 }
 
 function selectQuake(id) {
@@ -231,6 +232,21 @@ function selectQuake(id) {
   announce("Selected magnitude " + q.mag.toFixed(1) + " earthquake near " + q.place + ".");
 }
 
+function syncModeControls() {
+  $("light-chip").classList.toggle("active", lightweight);
+  $("light-chip").setAttribute("aria-pressed", String(lightweight));
+  $("light-note").classList.toggle("show", lightweight);
+  document.querySelectorAll("[data-min]").forEach(c => {
+    const disabled = lightweight && parseFloat(c.dataset.min) < 4.5;
+    c.disabled = disabled;
+    if (disabled) c.title = "Excluded in lightweight M4.5+ mode";
+    else c.removeAttribute("title");
+    const active = parseFloat(c.dataset.min) === minMag;
+    c.classList.toggle("active", active);
+    c.setAttribute("aria-pressed", String(active));
+  });
+}
+
 function updateStats() {
   $("st-total").textContent = quakes.length;
   $("st-total-label").textContent = lightweight ? "earthquakes (7 days, M4.5+ lightweight)" : "earthquakes (7 days, M2.5+)";
@@ -242,8 +258,6 @@ function showError(message) { $("error-text").textContent = message; $("errorbar
 function hideError() { $("errorbar").classList.remove("show"); }
 function setLoading(value) {
   loading = value;
-  $("refresh").disabled = value;
-  $("retry").disabled = value;
   $("refresh").textContent = value ? "Refreshing…" : "Refresh";
 }
 
@@ -252,18 +266,20 @@ function validateFeed(data) {
   const valid = [];
   for (const f of data.features) {
     const p = f && f.properties, coords = f && f.geometry && f.geometry.coordinates;
-    const mag = p && Number(p.mag), time = p && Number(p.time);
-    const lon = Array.isArray(coords) ? Number(coords[0]) : NaN;
-    const lat = Array.isArray(coords) ? Number(coords[1]) : NaN;
-    const rawDepth = Array.isArray(coords) ? Number(coords[2]) : NaN;
+    const mag = p && p.mag, time = p && p.time;
+    const lon = Array.isArray(coords) ? coords[0] : undefined;
+    const lat = Array.isArray(coords) ? coords[1] : undefined;
+    const rawDepth = Array.isArray(coords) ? coords[2] : undefined;
     if (!f || typeof f.id !== "string" || !f.id || !p ||
-        p.mag === null || p.mag === undefined || !Number.isFinite(mag) ||
-        p.time === null || p.time === undefined || !Number.isFinite(time) ||
-        !Number.isFinite(lon) || !Number.isFinite(lat) || lon < -180 || lon > 180 || lat < -90 || lat > 90) continue;
+        typeof mag !== "number" || !Number.isFinite(mag) ||
+        typeof time !== "number" || !Number.isFinite(time) ||
+        typeof lon !== "number" || !Number.isFinite(lon) ||
+        typeof lat !== "number" || !Number.isFinite(lat) ||
+        lon < -180 || lon > 180 || lat < -90 || lat > 90 || valid.some(q => q.id === f.id)) continue;
     valid.push({
       id: f.id, mag, time,
       place: typeof p.place === "string" && p.place.trim() ? p.place : "Unknown location",
-      lon, lat, depth: Number.isFinite(rawDepth) ? Math.round(rawDepth) : null
+      lon, lat, depth: typeof rawDepth === "number" && Number.isFinite(rawDepth) ? Math.round(rawDepth) : null
     });
   }
   if (data.features.length && !valid.length) throw new Error("The USGS response contained no valid earthquake records.");
@@ -285,17 +301,32 @@ async function loadData(options = {}) {
     const data = await res.json();
     if (sequence !== requestSequence || requestedMode !== lightweight) return;
     const nextQuakes = validateFeed(data);
+    const nextSignature = nextQuakes.map(q => q.id + ":" + q.mag).join("|");
     quakes = nextQuakes;
+    dataMode = requestedMode;
+    lightweight = requestedMode;
+    syncModeControls();
+    lastSuccessfulLoadAt = Date.now();
+    const dataChanged = nextSignature !== lastDataSignature;
+    lastDataSignature = nextSignature;
     const generated = Number(data.metadata.generated);
     $("usgs-time").textContent = Number.isFinite(generated) ? "Data generated by USGS at " + fmt(generated) : "USGS data loaded";
     $("loaded-time").textContent = "Loaded at " + fmt(Date.now());
     hideError();
     updateStats();
-    render();
+    render({ announce: dataChanged });
     consecutiveFailures = 0;
   } catch (e) {
     if (sequence !== requestSequence) return;
     consecutiveFailures++;
+    if (dataMode !== null) {
+      lightweight = dataMode;
+      if (!lightweight && savedMinMag !== null) { minMag = savedMinMag; savedMinMag = null; }
+      if (lightweight && minMag < 4.5) minMag = 4.5;
+      syncModeControls();
+      updateStats();
+      render();
+    }
     showError(controller.signal.aborted
       ? "The data request timed out or was superseded. Check your connection and retry."
       : "Refresh failed — showing the previously loaded data. Check your connection and retry.");
@@ -316,6 +347,7 @@ async function loadData(options = {}) {
 function scheduleAutoRefresh() {
   if (autoRefreshTimer) clearTimeout(autoRefreshTimer);
   const delay = Math.min(BASE_REFRESH_MS * Math.pow(2, consecutiveFailures), MAX_REFRESH_MS);
+  nextAutoRefreshAt = Date.now() + delay;
   autoRefreshTimer = setTimeout(() => {
     if (document.hidden) { scheduleAutoRefresh(); return; }
     loadData();
@@ -328,7 +360,7 @@ document.querySelectorAll("[data-min]").forEach(chip => {
     document.querySelectorAll("[data-min]").forEach(c => { c.classList.remove("active"); c.setAttribute("aria-pressed", "false"); });
     chip.classList.add("active"); chip.setAttribute("aria-pressed", "true");
     minMag = parseFloat(chip.dataset.min);
-    render();
+    render({ announce: true });
   });
 });
 $("region-chip").addEventListener("click", () => {
@@ -336,35 +368,24 @@ $("region-chip").addEventListener("click", () => {
   $("region-chip").classList.toggle("active", afgOnly);
   $("region-chip").setAttribute("aria-pressed", String(afgOnly));
   if (afgOnly) map.setView([34.5, 67.5], 6);
-  render();
+  render({ announce: true });
 });
 $("light-chip").addEventListener("click", () => {
   const nextMode = !lightweight;
   if (nextMode && minMag < 4.5) savedMinMag = minMag;
   lightweight = nextMode;
-  $("light-chip").classList.toggle("active", lightweight);
-  $("light-chip").setAttribute("aria-pressed", String(lightweight));
-  $("light-note").classList.toggle("show", lightweight);
-  document.querySelectorAll("[data-min]").forEach(c => {
-    const disabled = lightweight && parseFloat(c.dataset.min) < 4.5;
-    c.disabled = disabled;
-    if (disabled) c.title = "Excluded in lightweight M4.5+ mode";
-    else c.removeAttribute("title");
-  });
+  syncModeControls();
   if (lightweight && minMag < 4.5) minMag = 4.5;
   if (!lightweight && savedMinMag !== null) { minMag = savedMinMag; savedMinMag = null; }
-  document.querySelectorAll("[data-min]").forEach(c => {
-    const active = parseFloat(c.dataset.min) === minMag;
-    c.classList.toggle("active", active);
-    c.setAttribute("aria-pressed", String(active));
-  });
-  render();
+  syncModeControls();
+  render({ announce: true });
   loadData({ force: true });
 });
 $("refresh").addEventListener("click", () => loadData({ force: true }));
 $("retry").addEventListener("click", () => loadData({ force: true }));
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && !loading) {
+  if (!document.hidden && !loading && lastSuccessfulLoadAt &&
+      Date.now() - lastSuccessfulLoadAt >= BASE_REFRESH_MS && Date.now() >= nextAutoRefreshAt) {
     if (autoRefreshTimer) clearTimeout(autoRefreshTimer);
     loadData();
   }
