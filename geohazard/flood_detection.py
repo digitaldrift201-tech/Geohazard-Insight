@@ -72,13 +72,12 @@ def _validate_aligned_projected_rasters(before_src, after_src) -> float:
             "Area calculation requires a projected CRS with metre units; "
             "geographic coordinates in degrees are not supported."
         )
-    axes = crs.axis_info
-    if len(axes) < 2 or any(
-        axis.unit_conversion_factor is None
-        or not np.isclose(axis.unit_conversion_factor, 1.0)
-        for axis in axes[:2]
-    ):
-        raise ValueError("Area calculation requires projected CRS axes measured in metres.")
+    unit_name, metres_per_unit = crs.linear_units_factor
+    if not np.isclose(metres_per_unit, 1.0, rtol=0.0, atol=1e-9):
+        raise ValueError(
+            "Area calculation requires projected CRS axes measured in metres; "
+            f"got '{unit_name}' ({metres_per_unit} m per unit)."
+        )
     transform = before_src.transform
     pixel_area_m2 = abs(transform.a * transform.e - transform.b * transform.d)
     if not np.isfinite(pixel_area_m2) or pixel_area_m2 <= 0:
@@ -106,6 +105,18 @@ def detect_flood(
 
     with rasterio.open(before_path) as before_src, rasterio.open(after_path) as after_src:
         pixel_area_m2 = _validate_aligned_projected_rasters(before_src, after_src)
+        crs = before_src.crs
+        warnings = [
+            "Area is calculated from the projected raster grid. Metre-based CRS "
+            "units do not guarantee low area distortion; confirm that the CRS "
+            "is suitable for area measurement at the study location."
+        ]
+        if crs.to_epsg() == 3857:
+            warnings.append(
+                "EPSG:3857 (Web Mercator) is designed primarily for web mapping "
+                "and can substantially distort area. Reproject to a suitable "
+                "local or equal-area CRS before interpreting flood_area_km2."
+            )
         before = before_src.read(1).astype(np.float64)
         after = after_src.read(1).astype(np.float64)
         valid = (
@@ -140,4 +151,5 @@ def detect_flood(
         "flood_area_km2": round(float(flood_area), 6),
         "method": f"Sentinel-1 backscatter change detection, drop >= {drop_threshold_db} dB",
         "limitations": LIMITATIONS,
+        "warnings": warnings,
     }
