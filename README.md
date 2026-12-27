@@ -75,8 +75,34 @@ pytest -q
 ```
 
 `geohazard flood` writes a GeoTIFF mask (1 = likely flooded) that
-opens in QGIS, and prints a report with flooded area, method and
-limitations.
+opens in QGIS, and prints a report with flooded area, method, limitations
+and CRS-related warnings.
+
+### CRS requirements and area accuracy
+
+The flood-area calculation requires both input rasters to use the same
+aligned, projected CRS with horizontal units measured in metres. The
+reported area is calculated from the raster's projected pixel grid using
+the affine-transform determinant; it is a planar grid-area calculation,
+not a geodesic measurement.
+
+Passing the metre-unit check does **not** guarantee that projection
+distortion is small. The suitability of a projection depends on the
+study area's location, extent and purpose. Before interpreting
+`flood_area_km2`, confirm that the CRS is appropriate for area
+measurement in the study area. A suitable local projection may be
+appropriate for a compact study area; an appropriate equal-area
+projection is often preferable for larger regional analyses.
+
+EPSG:3857 (Web Mercator) is intended primarily for web mapping and can
+substantially distort area. The toolkit reports a specific warning when
+it detects EPSG:3857, but it does not automatically reproject the input
+rasters or reject the result. Reproject both rasters to a suitable local
+or equal-area CRS before relying on area figures.
+
+The command-line JSON report includes a `warnings` list. Review these
+warnings alongside the method and limitations, and validate results
+against reference or field data where possible.
 
 ### Limitations — read before trusting a result
 
