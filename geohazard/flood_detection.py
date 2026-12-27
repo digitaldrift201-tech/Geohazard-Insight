@@ -105,6 +105,18 @@ def detect_flood(
 
     with rasterio.open(before_path) as before_src, rasterio.open(after_path) as after_src:
         pixel_area_m2 = _validate_aligned_projected_rasters(before_src, after_src)
+        crs = before_src.crs
+        warnings = [
+            "Area is calculated from the projected raster grid. Metre-based CRS "
+            "units do not guarantee low area distortion; confirm that the CRS "
+            "is suitable for area measurement at the study location."
+        ]
+        if crs.to_epsg() == 3857:
+            warnings.append(
+                "EPSG:3857 (Web Mercator) is designed primarily for web mapping "
+                "and can substantially distort area. Reproject to a suitable "
+                "local or equal-area CRS before interpreting flood_area_km2."
+            )
         before = before_src.read(1).astype(np.float64)
         after = after_src.read(1).astype(np.float64)
         valid = (
@@ -139,4 +151,5 @@ def detect_flood(
         "flood_area_km2": round(float(flood_area), 6),
         "method": f"Sentinel-1 backscatter change detection, drop >= {drop_threshold_db} dB",
         "limitations": LIMITATIONS,
+        "warnings": warnings,
     }
