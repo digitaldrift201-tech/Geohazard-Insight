@@ -6,6 +6,7 @@ bare ground and permanent water can produce false positives/negatives.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import numpy as np
@@ -85,6 +86,28 @@ def _validate_aligned_projected_rasters(before_src, after_src) -> float:
     return float(pixel_area_m2)
 
 
+def _ensure_output_is_not_input(out_path, before_path, after_path) -> None:
+    """Refuse an output path that is the same file as either input.
+
+    Compares file identity (``os.path.samefile``), which also catches
+    symlinks, hard links and case-insensitive matches, and then resolved
+    paths as a second check. Must run before anything is written or created.
+    """
+    out = Path(out_path)
+    if not os.path.lexists(out):
+        return  # a file that does not exist yet cannot be an input
+    for label, src in (("before", before_path), ("after", after_path)):
+        try:
+            same = os.path.samefile(out, src)
+        except OSError:  # e.g. dangling symlink: fall back to resolved paths
+            same = False
+        if same or out.resolve() == Path(src).resolve():
+            raise ValueError(
+                f"Output path {str(out_path)!r} is the same file as the "
+                f"'{label}' input {str(src)!r}. Choose a different output path."
+            )
+
+
 def detect_flood(
     before_path: str | Path,
     after_path: str | Path,
@@ -102,6 +125,7 @@ def detect_flood(
             raise FileNotFoundError(f"No such file: {path}")
     if not np.isfinite(drop_threshold_db) or drop_threshold_db <= 0:
         raise ValueError("drop_threshold_db must be a finite positive number.")
+    _ensure_output_is_not_input(out_path, before_path, after_path)
 
     with rasterio.open(before_path) as before_src, rasterio.open(after_path) as after_src:
         pixel_area_m2 = _validate_aligned_projected_rasters(before_src, after_src)
