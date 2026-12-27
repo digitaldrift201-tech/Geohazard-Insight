@@ -59,6 +59,10 @@ def test_detect_flood_end_to_end(tmp_path):
     assert report["valid_pixels"] == 100
     assert report["excluded_pixels"] == 0
     assert report["flood_area_km2"] == pytest.approx(0.005)
+    assert any(
+        "Metre-based CRS units do not guarantee low area distortion" in warning
+        for warning in report["warnings"]
+    )
     with rasterio.open(tmp_path / "mask.tif") as src:
         result = src.read(1)
         assert np.count_nonzero(result == 1) == 50
@@ -134,6 +138,20 @@ def test_detect_flood_rejects_non_metre_projected_crs(tmp_path, crs):
     with pytest.raises(ValueError, match="measured in metres"):
         detect_flood(tmp_path / "before.tif", tmp_path / "after.tif", tmp_path / "mask.tif")
     assert not (tmp_path / "mask.tif").exists()
+
+
+def test_detect_flood_warns_for_web_mercator_without_rejecting_it(tmp_path):
+    before = np.full((2, 2), -10.0)
+    after = before - 7.0
+    _write_tif(tmp_path / "before.tif", before, crs="EPSG:3857")
+    _write_tif(tmp_path / "after.tif", after, crs="EPSG:3857")
+
+    report = detect_flood(
+        tmp_path / "before.tif", tmp_path / "after.tif", tmp_path / "mask.tif"
+    )
+
+    assert report["flood_area_km2"] == pytest.approx(0.0004)
+    assert any("EPSG:3857 (Web Mercator)" in warning for warning in report["warnings"])
 
 
 def test_rotated_grid_pixel_area_uses_affine_determinant(tmp_path):
