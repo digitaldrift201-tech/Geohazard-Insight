@@ -96,13 +96,13 @@
     <button class="tab" data-tab="landslide" role="tab" aria-selected="false">⛰️ Landslides<br><small>ځمکښوېدنه</small></button>
     <button class="tab" data-tab="drought" role="tab" aria-selected="false">🏜️ Drought<br><small>وچکالي</small></button>
   </nav>
-  <section class="panel glass card" id="panel-flood"><h2>🌊 Flood Risk — د سېلاب خطر</h2>
+  <section class="panel glass card" id="panel-flood"><div id="map-flood" style="height:380px;border-radius:18px;margin-bottom:1rem"></div><h2>🌊 Flood Risk — د سېلاب خطر</h2>
     <div class="risk"><span class="gauge">🟡</span><p><b>Live flood data: coming in Phase 2</b> (Sentinel-1 satellite flood mapping, Logar case study first).<br>اوس مهال ژوندی سېلاب ډاټا نشته — په Phase 2 کې به د سپوږمکۍ له لارې راشي.</p></div>
     <p>Flash floods strike valleys and dry riverbeds after heavy rain or snowmelt. Never cross flooded roads; move to high ground early.</p></section>
-  <section class="panel glass card" id="panel-landslide"><h2>⛰️ Landslide Risk — د ځمکښوېدنې خطر</h2>
+  <section class="panel glass card" id="panel-landslide"><div id="map-landslide" style="height:380px;border-radius:18px;margin-bottom:1rem"></div><h2>⛰️ Landslide Risk — د ځمکښوېدنې خطر</h2>
     <div class="risk"><span class="gauge">🟡</span><p><b>Live landslide data: coming in a later phase.</b><br>ژوندی ډاټا به وروسته راشي.</p></div>
     <p>Steep slopes, heavy rain and earthquakes trigger landslides. Cracks, tilting trees and unusual slope sounds are warning signs — leave the area.</p></section>
-  <section class="panel glass card" id="panel-drought"><h2>🏜️ Drought — وچکالي</h2>
+  <section class="panel glass card" id="panel-drought"><div id="map-drought" style="height:380px;border-radius:18px;margin-bottom:1rem"></div><h2>🏜️ Drought — وچکالي</h2>
     <div class="risk"><span class="gauge">🟡</span><p><b>Live drought data: coming in a later phase.</b><br>ژوندی ډاټا به وروسته راشي.</p></div>
     <p>Drought builds slowly: falling wells, dry springs, failing crops. Store water and watch rainfall and snowpack each season.</p></section>
 
@@ -165,8 +165,8 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 const map = L.map("map", { worldCopyJump: true }).setView([34.5, 67.5], 3);
-L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
-  attribution: "Esri, Maxar, Earthstar Geographics", maxZoom: 18
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  attribution: "&copy; OpenStreetMap contributors", maxZoom: 18
 }).addTo(map);
 
 const FEEDS = {
