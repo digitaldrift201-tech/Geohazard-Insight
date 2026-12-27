@@ -73,6 +73,16 @@
   .controls-label { color: rgba(255,255,255,.65); font-size: .82rem; text-transform: uppercase; letter-spacing: .06em; margin-bottom: .35rem; }
   button.quake { width: 100%; min-height: 44px; text-align: left; color: #fff; font-family: inherit; font-size: 1rem; cursor: pointer; }
   @media (max-width: 560px) { #map { height: 360px; } .stat b { font-size: 1.35rem; } }
+
+  .topnav{display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 1.2rem}
+  .tab{flex:1;min-width:120px;min-height:52px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff;border-radius:16px;cursor:pointer;font-family:inherit;font-size:1rem;font-weight:700}
+  .tab.active{background:linear-gradient(135deg,#0ea5e9,#2563eb);border-color:#38bdf8}
+  .tab:focus-visible{outline:3px solid #ffd970;outline-offset:2px}
+  .panel{display:none}.panel.show{display:block}
+  .risk{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+  .gauge{font-size:2rem;font-weight:800}
+  body{background:linear-gradient(160deg,#050b18,#0a1628 55%,#06281c)}
+  h1{font-size:clamp(2rem,6vw,3rem)}
 </style>
 </head>
 <body>
@@ -80,6 +90,22 @@
   <h1>🌍 GeoHazard Insight</h1>
   <p class="sub">Earthquake, flood, drought and landslide hazard mapping, analysis and alerts.<br>
   <span dir="rtl">د سېلابونو، وچکالۍ، ځمکښوېدنې او زلزلو د خطرونو نقشه، تحلیل او خبرتیا</span></p>
+  <nav class="topnav" role="tablist" aria-label="Hazard tabs">
+    <button class="tab active" data-tab="quake" role="tab" aria-selected="true">📳 Earthquakes<br><small>زلزلې</small></button>
+    <button class="tab" data-tab="flood" role="tab" aria-selected="false">🌊 Floods<br><small>سېلابونه</small></button>
+    <button class="tab" data-tab="landslide" role="tab" aria-selected="false">⛰️ Landslides<br><small>ځمکښوېدنه</small></button>
+    <button class="tab" data-tab="drought" role="tab" aria-selected="false">🏜️ Drought<br><small>وچکالي</small></button>
+  </nav>
+  <section class="panel glass card" id="panel-flood"><h2>🌊 Flood Risk — د سېلاب خطر</h2>
+    <div class="risk"><span class="gauge">🟡</span><p><b>Live flood data: coming in Phase 2</b> (Sentinel-1 satellite flood mapping, Logar case study first).<br>اوس مهال ژوندی سېلاب ډاټا نشته — په Phase 2 کې به د سپوږمکۍ له لارې راشي.</p></div>
+    <p>Flash floods strike valleys and dry riverbeds after heavy rain or snowmelt. Never cross flooded roads; move to high ground early.</p></section>
+  <section class="panel glass card" id="panel-landslide"><h2>⛰️ Landslide Risk — د ځمکښوېدنې خطر</h2>
+    <div class="risk"><span class="gauge">🟡</span><p><b>Live landslide data: coming in a later phase.</b><br>ژوندی ډاټا به وروسته راشي.</p></div>
+    <p>Steep slopes, heavy rain and earthquakes trigger landslides. Cracks, tilting trees and unusual slope sounds are warning signs — leave the area.</p></section>
+  <section class="panel glass card" id="panel-drought"><h2>🏜️ Drought — وچکالي</h2>
+    <div class="risk"><span class="gauge">🟡</span><p><b>Live drought data: coming in a later phase.</b><br>ژوندی ډاټا به وروسته راشي.</p></div>
+    <p>Drought builds slowly: falling wells, dry springs, failing crops. Store water and watch rainfall and snowpack each season.</p></section>
+
 
   <div class="stats">
     <div class="stat glass"><b id="st-total">…</b><span id="st-total-label">earthquakes (7 days, M2.5+)</span></div>
@@ -139,8 +165,8 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 const map = L.map("map", { worldCopyJump: true }).setView([34.5, 67.5], 3);
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  attribution: "&copy; OpenStreetMap contributors", maxZoom: 18
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+  attribution: "Esri, Maxar, Earthstar Geographics", maxZoom: 18
 }).addTo(map);
 
 const FEEDS = {
