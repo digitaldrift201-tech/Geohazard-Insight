@@ -428,7 +428,7 @@ async function loadData(options = {}) {
       : dataMode !== null
         ? "Refresh failed — showing the previously loaded data. Check your connection and retry."
         : "Could not load live earthquake data. No previous data is available yet. Check your connection and retry.");
-    if (!quakes.length) {
+    if (dataMode === null && !quakes.length) {
       $("usgs-time").textContent = "USGS data unavailable";
       $("list").innerHTML = '<p class="sub">No data yet. Use Retry above.</p>';
     }
