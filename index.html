@@ -132,7 +132,7 @@ footer{grid-column:1/-1;grid-row:3;display:flex;justify-content:space-between;al
 <article class="card"><div class="card-head"><span>∿ &nbsp; Recent Earthquakes</span><small>Latest USGS records</small></div><div id="list" class="quake-list"><p style="padding:18px;color:#9aacc0">Loading live data from USGS…</p></div></article></section>
 <section class="detail-grid" aria-label="Earthquake data details">
 <article class="detail-card" id="event-detail"><h2>Selected Earthquake · Event Details</h2><p class="detail-muted">Select an earthquake from the map or recent-events list to inspect its reported parameters.</p>
-<div class="event-hero"><div class="event-mag" id="detail-mag">—</div><div class="event-place" id="detail-place">Waiting for live USGS data<small id="detail-time">No event selected</small></div></div>
+<div class="event-hero"><div class="event-mag" id="detail-mag">—</div><div class="event-place"><span id="detail-place-text">No earthquake selected</span><small id="detail-time">No event selected</small></div></div>
 <div class="detail-facts"><div class="fact"><span>Depth</span><b id="detail-depth">—</b></div><div class="fact"><span>Coordinates</span><b id="detail-coords">—</b></div><div class="fact"><span>Event ID</span><b id="detail-id">—</b></div><div class="fact"><span>Data status</span><b id="detail-status">Waiting for feed</b></div></div>
 <a class="detail-link" id="detail-source" href="https://earthquake.usgs.gov/" target="_blank" rel="noopener noreferrer">Open event record at USGS ↗</a>
 <p class="source-note">Magnitude, origin time, depth and coordinates are taken from the USGS GeoJSON feed. Depth and magnitude are reported measurements, not a local damage or shaking-intensity estimate.</p></article>
@@ -166,7 +166,7 @@ const FEEDS = {
   full: "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson",
   light: "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson"
 };
-let quakes = [], dataMode = null, lastSuccessfulLoadAt = 0, nextAutoRefreshAt = 0, lastDataSignature = "", layer = L.layerGroup().addTo(map);
+let quakes = [], dataMode = null, lastSuccessfulLoadAt = 0, nextAutoRefreshAt = 0, lastDataSignature = "", feedGeneratedAt = null, lastRefreshFailed = false, layer = L.layerGroup().addTo(map);
 let markers = new Map(), selectedId = null;
 let minMag = 2.5, afgOnly = false, lightweight = false, savedMinMag = null;
 let activeController = null, requestSequence = 0, loading = false;
@@ -205,7 +205,7 @@ function render(options = {}) {
       radius: Math.max(4, q.mag * 2.2), color: magColor(q.mag),
       fillColor: magColor(q.mag), fillOpacity: .55, weight: 1
     }).bindPopup(popup);
-    marker.on("click", () => { selectedId = q.id; });
+    marker.on("click", () => { selectedId = q.id; renderEventDetails(); announce("Selected magnitude " + q.mag.toFixed(1) + " earthquake near " + q.place + "."); });
     marker.on("popupclose", () => {
       if (!rebuildingMarkers && selectedId === q.id) selectedId = null;
     });
@@ -245,43 +245,68 @@ function render(options = {}) {
 }
 
 function renderEventDetails() {
-  const q = quakes.find(x => x.id === selectedId) || quakes[0];
+  const q = shownQuakes().find(x => x.id === selectedId);
   if (!q) {
+    selectedId = null;
     $("detail-mag").textContent = "—";
-    $("detail-place").textContent = "No earthquake data available";
-    $("detail-time").textContent = "Waiting for a successful USGS response";
+    $("detail-place-text").textContent = dataMode === null ? "No earthquake data available" : "No earthquake selected";
+    $("detail-time").textContent = dataMode === null ? "Waiting for a successful USGS response" : "Select an event from the map or list";
     $("detail-depth").textContent = "—";
     $("detail-coords").textContent = "—";
     $("detail-id").textContent = "—";
-    $("detail-status").textContent = "Unavailable";
+    $("detail-status").textContent = lastRefreshFailed ? "Feed request failed" :
+      dataMode === null ? (loading ? "Loading USGS feed" : "Waiting for feed") :
+      (quakes.length ? "No visible event selected" : "Feed loaded — no events");
     $("detail-source").href = "https://earthquake.usgs.gov/earthquakes/";
     return;
   }
-  selectedId = q.id;
   $("detail-mag").textContent = "M " + q.mag.toFixed(1);
-  $("detail-place").textContent = q.place;
+  $("detail-place-text").textContent = q.place;
   $("detail-time").textContent = fmt(q.time) + " · local device time";
   $("detail-depth").textContent = q.depth === null ? "Not reported" : q.depth + " km";
   $("detail-coords").textContent = q.lat.toFixed(3) + "°, " + q.lon.toFixed(3) + "°";
   $("detail-id").textContent = q.id;
-  $("detail-status").textContent = dataMode === null ? "Not verified" : "USGS feed loaded";
+  $("detail-status").textContent = lastRefreshFailed ? "Showing previous data — refresh failed" : "USGS feed loaded";
   $("detail-source").href = "https://earthquake.usgs.gov/earthquakes/eventpage/" + encodeURIComponent(q.id);
 }
 function renderTrend() {
-  const now = new Date();
-  const days = [];
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
-    days.push({ key: d.toISOString().slice(0,10), label: d.toLocaleDateString(undefined,{weekday:"short",timeZone:"UTC"}), count: 0 });
-  }
-  const counts = new Map(days.map(d => [d.key,d]));
-  quakes.forEach(q => {
-    const key = new Date(q.time).toISOString().slice(0,10);
-    if (counts.has(key)) counts.get(key).count++;
+  const anchor = Number.isFinite(feedGeneratedAt) ? feedGeneratedAt : Date.now();
+  const dayMs = 24 * 60 * 60 * 1000;
+  const windowStart = anchor - 7 * dayMs;
+  const days = Array.from({length:7}, (_, i) => {
+    const start = windowStart + i * dayMs;
+    return {
+      start,
+      label: new Date(start).toLocaleDateString(undefined, {month:"short", day:"numeric", timeZone:"UTC"}),
+      count: 0
+    };
   });
-  const max = Math.max(1,...days.map(d => d.count));
-  $("trend-bars").innerHTML = days.map(d => '<div class="trend-day" title="' + d.key + ': ' + d.count + ' events"><b>' + d.count + '</b><div class="trend-bar" style="height:' + Math.max(2,Math.round(d.count/max*78)) + 'px"></div><small>' + d.label + '</small></div>').join("");
-  $("trend-summary").textContent = "Daily counts · " + days[0].key + " to " + days[6].key + " UTC · " + quakes.length + " total events in current feed.";
+  quakes.forEach(q => {
+    if (q.time < windowStart || q.time > anchor) return;
+    const index = Math.min(6, Math.floor((q.time - windowStart) / dayMs));
+    if (index >= 0) days[index].count++;
+  });
+  const total = days.reduce((sum, day) => sum + day.count, 0);
+  const max = Math.max(1, ...days.map(d => d.count));
+  if (dataMode === null) {
+    const message = lastRefreshFailed ? "No successful USGS response is available." : "Daily counts will appear after the USGS feed loads.";
+    $("trend-bars").innerHTML = '<span class="detail-muted">' + (lastRefreshFailed ? "USGS feed unavailable." : "Waiting for feed…") + '</span>';
+    $("trend-summary").textContent = message;
+    $("trend-bars").setAttribute("aria-label", message);
+    return;
+  }
+  $("trend-bars").innerHTML = days.map(d =>
+    '<div class="trend-day" title="' + new Date(d.start).toISOString() + ': ' + d.count + ' events"><b>' +
+    d.count + '</b><div class="trend-bar" style="height:' + Math.max(2, Math.round(d.count / max * 78)) +
+    'px"></div><small>' + d.label + '</small></div>'
+  ).join("");
+  $("trend-summary").textContent = "Seven rolling 24-hour UTC periods · " +
+    new Date(windowStart).toISOString() + " to " + new Date(anchor).toISOString() +
+    " · " + total + " events in chart window" +
+    (lastRefreshFailed ? " · showing previous data after refresh failure" : "");
+  $("trend-bars").setAttribute("aria-label",
+    "Earthquake counts in seven rolling 24-hour UTC periods: " +
+    days.map(d => d.label + " " + d.count).join(", ") + ". Total " + total + " events.");
 }
 function selectQuake(id) {
   const q = quakes.find(x => x.id === id), marker = markers.get(id);
@@ -376,6 +401,8 @@ async function loadData(options = {}) {
     lastDataSignature = nextSignature;
     const generated = data.metadata.generated;
     const validGenerated = typeof generated === "number" && Number.isFinite(generated) && generated > 0;
+    feedGeneratedAt = validGenerated ? generated : Date.now();
+    lastRefreshFailed = false;
     $("usgs-time").textContent = validGenerated ? "Data generated by USGS at " + fmt(generated) : "USGS data loaded (generation time unavailable)";
     $("loaded-time").textContent = "Loaded at " + fmt(Date.now());
     const retryHadFocus = document.activeElement === $("retry");
@@ -387,6 +414,7 @@ async function loadData(options = {}) {
   } catch (e) {
     if (sequence !== requestSequence) return;
     consecutiveFailures++;
+    lastRefreshFailed = true;
     if (dataMode !== null) {
       lightweight = dataMode;
       if (!lightweight && savedMinMag !== null) { minMag = savedMinMag; savedMinMag = null; }
@@ -404,6 +432,7 @@ async function loadData(options = {}) {
       $("usgs-time").textContent = "USGS data unavailable";
       $("list").innerHTML = '<p class="sub">No data yet. Use Retry above.</p>';
     }
+    if (dataMode === null) { renderEventDetails(); renderTrend(); }
   } finally {
     clearTimeout(timeout);
     if (sequence === requestSequence) {
