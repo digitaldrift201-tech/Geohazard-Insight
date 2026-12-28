@@ -244,6 +244,10 @@ function render(options = {}) {
   if (options.announce) announce(shown.length + " earthquakes shown.");
 }
 
+function formatCoordinate(value, positiveHemisphere, negativeHemisphere, zeroLabel) {
+  if (value === 0) return "0.000° (" + zeroLabel + ")";
+  return Math.abs(value).toFixed(3) + "° " + (value > 0 ? positiveHemisphere : negativeHemisphere);
+}
 function renderEventDetails() {
   const q = shownQuakes().find(x => x.id === selectedId);
   if (!q) {
@@ -264,7 +268,9 @@ function renderEventDetails() {
   $("detail-place-text").textContent = q.place;
   $("detail-time").textContent = fmt(q.time) + " · local device time";
   $("detail-depth").textContent = q.depth === null ? "Not reported" : q.depth + " km";
-  $("detail-coords").textContent = q.lat.toFixed(3) + "°, " + q.lon.toFixed(3) + "°";
+  $("detail-coords").textContent =
+    formatCoordinate(q.lat, "N", "S", "Equator") + ", " +
+    formatCoordinate(q.lon, "E", "W", "Prime Meridian");
   $("detail-id").textContent = q.id;
   $("detail-status").textContent = lastRefreshFailed ? "Showing previous data — refresh failed" : "USGS feed loaded";
   $("detail-source").href = "https://earthquake.usgs.gov/earthquakes/eventpage/" + encodeURIComponent(q.id);
@@ -295,11 +301,14 @@ function renderTrend() {
     $("trend-bars").setAttribute("aria-label", message);
     return;
   }
-  $("trend-bars").innerHTML = days.map(d =>
-    '<div class="trend-day" title="' + new Date(d.start).toISOString() + ': ' + d.count + ' events"><b>' +
-    d.count + '</b><div class="trend-bar" style="height:' + Math.max(2, Math.round(d.count / max * 78)) +
-    'px"></div><small>' + d.label + '</small></div>'
-  ).join("");
+  $("trend-bars").innerHTML = days.map(d => {
+    const startLabel = new Date(d.start).toISOString().slice(0, 16).replace("T", " ");
+    const endLabel = new Date(d.start + dayMs).toISOString().slice(0, 16).replace("T", " ");
+    const tooltip = startLabel + "–" + endLabel + " UTC · " + d.count + " events";
+    return '<div class="trend-day" title="' + tooltip + '"><b>' +
+      d.count + '</b><div class="trend-bar" style="height:' + Math.max(2, Math.round(d.count / max * 78)) +
+      'px"></div><small>' + d.label + '</small></div>';
+  }).join("");
   $("trend-summary").textContent = "Seven rolling 24-hour UTC periods · " +
     new Date(windowStart).toISOString() + " to " + new Date(anchor).toISOString() +
     " · " + total + " events in chart window" +
