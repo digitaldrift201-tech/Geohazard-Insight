@@ -139,8 +139,20 @@ footer{grid-column:1/-1;grid-row:3;display:flex;justify-content:space-between;al
 <article class="detail-card"><h2>Earthquake Activity · Last 7 Days</h2><p class="detail-muted" id="trend-summary">Daily counts from the currently loaded USGS feed. Filters do not change the source totals.</p><div class="trend-bars" id="trend-bars" role="img" aria-label="Daily earthquake counts for the last seven days"><span class="detail-muted">Waiting for feed…</span></div><p class="source-note">This is a count of events in the USGS feed, not a forecast or a probability of future earthquakes. The feed is limited to the magnitude threshold shown above.</p></article>
 </section>
 <section class="lower-grid"><article class="card lower-card" id="flood-overview"><h2>♢ &nbsp; Flood Risk Overview</h2><p><strong>Sentinel-1 flood mapping is planned for Phase 2.</strong><br>No live flood-risk score is currently available. The first validation case is the Logar flood study.</p></article><article class="card lower-card" id="hazard-guides"><h2>⚠ &nbsp; Hazard Monitoring</h2><p>Earthquakes: live USGS feed.<br>Floods: planned Sentinel-1 workflow.<br>Drought and landslides: research and future monitoring modules.</p></article><article class="card lower-card" id="project-status"><h2>◎ &nbsp; Our Mission</h2><p>Provide accessible, open-source geospatial information that supports disaster-risk reduction and community resilience, with an initial focus on Afghanistan.</p></article></section>
-<section class="panel" id="panel-flood"><article class="card"><h2>Flood Analysis · سېلابونه</h2><p>Live flood detection is not yet available. Phase 2 will develop Sentinel-1 SAR flood mapping and the Logar case-study workflow. No fabricated risk score is shown.</p><div id="map-flood" class="hazard-map"></div></article></section>
-<section class="panel" id="panel-hazards"><article class="card"><h2>Hazard Guides &amp; Risk Assessment</h2><p>Educational guidance only; these are not live hazard alerts or validated risk estimates.</p><div class="hazard-maps"><div><h3>⛰ Landslides</h3><div id="map-landslide" class="hazard-map"></div></div><div><h3>🏜 Drought</h3><div id="map-drought" class="hazard-map"></div></div></div></article></section>
+<section class="panel" id="panel-flood"><article class="detail-card"><h2>Flood Analysis · سېلاب تحلیل</h2><p class="detail-muted">Development status: planned workflow. This page does not currently detect active floods or issue flood warnings.</p><div class="event-hero"><div class="event-mag" style="background:#123b50;color:#74d8ff">SAR</div><div class="event-place">Sentinel-1 flood mapping<small>First validation area: Shirazah, Mohammad Agha District, Logar</small></div></div><div class="method-list">
+<div class="method-step"><b>01 · Data acquisition</b><p>Acquire Sentinel-1 GRD scenes before and after the event, record acquisition dates, orbit direction and polarization.</p></div>
+<div class="method-step"><b>02 · Pre-processing</b><p>Apply orbit correction, noise removal, radiometric calibration and terrain correction; co-register both scenes.</p></div>
+<div class="method-step"><b>03 · Change detection</b><p>Compare calibrated VV/VH backscatter and test a documented threshold. Mask permanent water and invalid pixels.</p></div>
+<div class="method-step"><b>04 · Area calculation</b><p>Calculate candidate flooded area only on aligned rasters in a suitable projected CRS with metre units.</p></div>
+<div class="method-step"><b>05 · Validation</b><p>Compare with field observations, reference imagery and known flood boundaries; document uncertainty and omissions.</p></div>
+<div class="method-step"><b>06 · Publish evidence</b><p>Show source scenes, dates, processing parameters, CRS, validation notes and downloadable GIS outputs.</p></div>
+</div><div class="source-note">Current capability: the Python toolkit provides an initial raster-based flood-mask workflow. Sentinel-1 scene discovery, operational processing, validation and a live web flood layer are not yet implemented. No live flood extent is displayed here.</div></article></section>
+<section class="panel" id="panel-hazards"><article class="detail-card"><h2>Hazard Assessment · د خطر ارزونه</h2><p class="detail-muted">The following are proposed analytical components, not operational risk maps or alerts.</p><div class="method-list">
+<div class="method-step"><b>Earthquake hazard</b><p>Use verified event catalogues, magnitude, depth, spatial distribution and recurrence analysis. A hazard estimate is not the same as building damage or personal risk.</p></div>
+<div class="method-step"><b>Flood hazard</b><p>Combine validated satellite flood extent, terrain, drainage, rainfall and exposure layers. Separate observed inundation from modelled susceptibility.</p></div>
+<div class="method-step"><b>Landslide susceptibility</b><p>Potential inputs include slope, elevation, lithology, land cover, rainfall and mapped landslide inventories. Model validation is essential.</p></div>
+<div class="method-step"><b>Drought monitoring</b><p>Potential indicators include rainfall anomalies, vegetation condition and snow or soil-moisture context. Define baselines and temporal scales before interpretation.</p></div>
+</div><div class="source-note">Risk communication rule: every future layer must identify its data source, observation date, spatial resolution, method, uncertainty and validation status. Do not label an area “low”, “medium” or “high” risk without a documented model and thresholds.</div></article></section>
 <section class="panel" id="panel-about"><article class="card"><h2>About GeoHazard Insight</h2><p>Open-source geospatial information for hazard awareness, GIS, remote sensing and disaster-risk reduction. Earthquake information is sourced from USGS; base-map tiles from OpenStreetMap contributors.</p><p><a href="https://github.com/digitaldrift201-tech/Geohazard-Insight">GitHub repository</a> · <a href="https://earthquake.usgs.gov/">USGS</a> · <a href="https://www.openstreetmap.org/copyright">OpenStreetMap attribution</a></p></article></section>
 </main><footer><span>◉ <strong>GeoHazard Insight</strong> · v0.1.0 · Open Source Project</span><span>Mapping Hazards, Supporting Resilience.</span><span>Powered by GIS · Remote Sensing · Open Data</span></footer></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -449,27 +461,12 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
-const hazardMaps={};
-function initHazardMap(kind){
-  if(hazardMaps[kind]){setTimeout(()=>hazardMaps[kind].invalidateSize(),50);return;}
-  const tiles={
-    flood:["https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png","OpenTopoMap (CC-BY-SA) — terrain & rivers"],
-    landslide:["https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png","OpenTopoMap (CC-BY-SA) — slopes & terrain"],
-    drought:["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}","Esri satellite imagery — land & vegetation"]
-  }[kind];
-  if(!tiles)return;
-  const m=L.map("map-"+kind).setView([34.5,67.5],6);
-  L.tileLayer(tiles[0],{attribution:tiles[1],maxZoom:17}).addTo(m);
-  L.circle([34.5,67.5],{radius:250000,color:"#ffd970",weight:1,fillOpacity:.05}).addTo(m);
-  hazardMaps[kind]=m;
-  setTimeout(()=>m.invalidateSize(),50);
-}
 document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{
   document.querySelectorAll(".tab").forEach(x=>{x.classList.remove("active");x.setAttribute("aria-selected","false")});
   t.classList.add("active");t.setAttribute("aria-selected","true");
   document.querySelectorAll(".panel").forEach(p=>p.classList.remove("show"));
   const panel=document.getElementById("panel-"+t.dataset.tab);
-  if(panel){panel.classList.add("show");if(t.dataset.tab==="hazards"){initHazardMap("landslide");initHazardMap("drought");}else{initHazardMap(t.dataset.tab);}panel.scrollIntoView({behavior:"smooth",block:"start"});}
+  if(panel){panel.classList.add("show");panel.scrollIntoView({behavior:"smooth",block:"start"});}
   else{document.getElementById("map").scrollIntoView({behavior:"smooth",block:"center"});}
 }));
 loadData();
