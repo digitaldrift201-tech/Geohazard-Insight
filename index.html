@@ -113,7 +113,7 @@ footer{grid-column:1/-1;grid-row:3;display:flex;justify-content:space-between;al
 .detail-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.fact{padding:10px;background:#0a1a2b;border:1px solid #20364b;border-radius:9px;min-width:0}.fact span{display:block;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.04em}.fact b{display:block;font-size:13px;margin-top:4px;overflow-wrap:anywhere}
 .detail-link{display:inline-flex;margin-top:11px;color:#69c8ff;font-size:12px;text-decoration:none}.detail-link:hover{text-decoration:underline}
 .trend-bars{height:128px;display:flex;align-items:end;gap:7px;padding:10px 2px 0;border-bottom:1px solid #3a5066}.trend-day{height:100%;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:end;gap:5px;min-width:0}.trend-bar{width:min(100%,26px);min-height:2px;background:linear-gradient(180deg,#44c5ff,#1764a5);border-radius:5px 5px 0 0}.trend-day b{font-size:10px;color:#dce9f5}.trend-day small{font-size:9px;color:var(--muted)}
-.method-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:13px}.method-step{padding:12px;background:#0a1a2b;border:1px solid #20364b;border-radius:10px}.method-step b{font-size:12px;display:block;margin-bottom:5px}.method-step p{font-size:11px;color:#b7c6d7;line-height:1.55}
+.method-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:13px}.method-step{padding:12px;background:#0a1a2b;border:1px solid #20364b;border-radius:10px;min-width:0}.method-step b{font-size:12px;display:block;margin-bottom:5px}.method-step p{font-size:11px;color:#b7c6d7;line-height:1.55}.hazard-maps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:14px 0}.hazard-map{height:220px;border-radius:9px;overflow:hidden}.hazard-map-wrap{margin:12px 0}.hazard-map-wrap .hazard-map{height:240px}
 .source-note{margin-top:12px;padding:10px 12px;background:#102a3d;border-left:3px solid #2da7e8;border-radius:7px;color:#bcd1e3;font-size:11px;line-height:1.6}
 @media(max-width:820px){.detail-grid{grid-template-columns:1fr}}
 @media(max-width:520px){.method-list{grid-template-columns:1fr}.detail-card{padding:12px}.detail-facts{gap:6px}}
@@ -139,7 +139,7 @@ footer{grid-column:1/-1;grid-row:3;display:flex;justify-content:space-between;al
 <article class="detail-card"><h2>Earthquake Activity · Last 7 Days</h2><p class="detail-muted" id="trend-summary">Daily counts from the currently loaded USGS feed. Filters do not change the source totals.</p><div class="trend-bars" id="trend-bars" role="img" aria-label="Daily earthquake counts for the last seven days"><span class="detail-muted">Waiting for feed…</span></div><p class="source-note">This is a count of events in the USGS feed, not a forecast or a probability of future earthquakes. The feed is limited to the magnitude threshold shown above.</p></article>
 </section>
 <section class="lower-grid"><article class="card lower-card" id="flood-overview"><h2>♢ &nbsp; Flood Risk Overview</h2><p><strong>Sentinel-1 flood mapping is planned for Phase 2.</strong><br>No live flood-risk score is currently available. The first validation case is the Logar flood study.</p></article><article class="card lower-card" id="hazard-guides"><h2>⚠ &nbsp; Hazard Monitoring</h2><p>Earthquakes: live USGS feed.<br>Floods: planned Sentinel-1 workflow.<br>Drought and landslides: research and future monitoring modules.</p></article><article class="card lower-card" id="project-status"><h2>◎ &nbsp; Our Mission</h2><p>Provide accessible, open-source geospatial information that supports disaster-risk reduction and community resilience, with an initial focus on Afghanistan.</p></article></section>
-<section class="panel" id="panel-flood"><article class="detail-card"><h2>Flood Analysis · سېلاب تحلیل</h2><p class="detail-muted">Development status: planned workflow. This page does not currently detect active floods or issue flood warnings.</p><div class="event-hero"><div class="event-mag" style="background:#123b50;color:#74d8ff">SAR</div><div class="event-place">Sentinel-1 flood mapping<small>First validation area: Shirazah, Mohammad Agha District, Logar</small></div></div><div class="method-list">
+<section class="panel" id="panel-flood"><article class="detail-card"><h2>Flood Analysis · سېلاب تحلیل</h2><p class="detail-muted">Development status: planned workflow. This page does not currently detect active floods or issue flood warnings.</p><div class="hazard-map-wrap"><div id="map-flood" class="hazard-map" role="img" aria-label="Terrain basemap only; no observed or modelled flood extent is displayed"></div><p class="detail-muted">Terrain basemap only · No observed or modelled flood extent is displayed.</p></div><div class="event-hero"><div class="event-mag" style="background:#123b50;color:#74d8ff">SAR</div><div class="event-place">Sentinel-1 flood mapping<small>First validation area: Shirazah, Mohammad Agha District, Logar</small></div></div><div class="method-list">
 <div class="method-step"><b>01 · Data acquisition</b><p>Acquire Sentinel-1 GRD scenes before and after the event, record acquisition dates, orbit direction and polarization.</p></div>
 <div class="method-step"><b>02 · Pre-processing</b><p>Apply orbit correction, noise removal, radiometric calibration and terrain correction; co-register both scenes.</p></div>
 <div class="method-step"><b>03 · Change detection</b><p>Compare calibrated VV/VH backscatter and test a documented threshold. Mask permanent water and invalid pixels.</p></div>
@@ -147,7 +147,7 @@ footer{grid-column:1/-1;grid-row:3;display:flex;justify-content:space-between;al
 <div class="method-step"><b>05 · Validation</b><p>Compare with field observations, reference imagery and known flood boundaries; document uncertainty and omissions.</p></div>
 <div class="method-step"><b>06 · Publish evidence</b><p>Show source scenes, dates, processing parameters, CRS, validation notes and downloadable GIS outputs.</p></div>
 </div><div class="source-note">Current capability: the Python toolkit provides an initial raster-based flood-mask workflow. Sentinel-1 scene discovery, operational processing, validation and a live web flood layer are not yet implemented. No live flood extent is displayed here.</div></article></section>
-<section class="panel" id="panel-hazards"><article class="detail-card"><h2>Hazard Assessment · د خطر ارزونه</h2><p class="detail-muted">The following are proposed analytical components, not operational risk maps or alerts.</p><div class="method-list">
+<section class="panel" id="panel-hazards"><article class="detail-card"><h2>Hazard Assessment · د خطر ارزونه</h2><p class="detail-muted">The following are proposed analytical components, not operational risk maps or alerts. The maps below are reference basemaps only; no susceptibility or risk layer is displayed.</p><div class="hazard-maps"><section class="method-step"><b>Landslide reference basemap</b><div id="map-landslide" class="hazard-map" role="img" aria-label="Terrain basemap only; no landslide susceptibility layer is displayed"></div><p>Terrain reference only · No landslide inventory or susceptibility result is displayed.</p></section><section class="method-step"><b>Drought reference basemap</b><div id="map-drought" class="hazard-map" role="img" aria-label="Satellite basemap only; no drought indicator layer is displayed"></div><p>Satellite imagery only · No drought indicator or severity layer is displayed.</p></section></div><div class="method-list">
 <div class="method-step"><b>Earthquake hazard</b><p>Use verified event catalogues, magnitude, depth, spatial distribution and recurrence analysis. A hazard estimate is not the same as building damage or personal risk.</p></div>
 <div class="method-step"><b>Flood hazard</b><p>Combine validated satellite flood extent, terrain, drainage, rainfall and exposure layers. Separate observed inundation from modelled susceptibility.</p></div>
 <div class="method-step"><b>Landslide susceptibility</b><p>Potential inputs include slope, elevation, lithology, land cover, rainfall and mapped landslide inventories. Model validation is essential.</p></div>
@@ -490,12 +490,30 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
+const hazardMaps = {};
+function initHazardMap(kind) {
+  if (hazardMaps[kind]) {
+    setTimeout(() => hazardMaps[kind].invalidateSize(), 50);
+    return;
+  }
+  const sources = {
+    flood: ["https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", "OpenTopoMap (CC-BY-SA)"],
+    landslide: ["https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", "OpenTopoMap (CC-BY-SA)"],
+    drought: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "Esri satellite imagery"]
+  };
+  const source = sources[kind];
+  if (!source) return;
+  const hazardMap = L.map("map-" + kind, {scrollWheelZoom:false}).setView([34.5,67.5],6);
+  L.tileLayer(source[0], {attribution:source[1], maxZoom:17}).addTo(hazardMap);
+  hazardMaps[kind] = hazardMap;
+  setTimeout(() => hazardMap.invalidateSize(), 50);
+}
 document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{
   document.querySelectorAll(".tab").forEach(x=>{x.classList.remove("active");x.setAttribute("aria-selected","false")});
   t.classList.add("active");t.setAttribute("aria-selected","true");
   document.querySelectorAll(".panel").forEach(p=>p.classList.remove("show"));
   const panel=document.getElementById("panel-"+t.dataset.tab);
-  if(panel){panel.classList.add("show");panel.scrollIntoView({behavior:"smooth",block:"start"});}
+  if(panel){panel.classList.add("show");if(t.dataset.tab==="flood"){initHazardMap("flood");}else if(t.dataset.tab==="hazards"){initHazardMap("landslide");initHazardMap("drought");}panel.scrollIntoView({behavior:"smooth",block:"start"});}
   else{document.getElementById("map").scrollIntoView({behavior:"smooth",block:"center"});}
 }));
 loadData();
