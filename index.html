@@ -102,6 +102,21 @@ footer{grid-column:1/-1;grid-row:3;display:flex;justify-content:space-between;al
 @media(max-width:820px){.app{grid-template-columns:62px minmax(0,1fr);grid-template-rows:auto 1fr auto}.topbar{flex-wrap:wrap;padding:9px}.brand{min-width:0;flex:1}.brand-mark{width:43px}.brand h1{font-size:18px}.brand p{font-size:10px}.topnav{order:3;overflow-x:auto;width:100%;flex-basis:100%}.sidebar{padding:12px 6px}.side-link{justify-content:center;padding:9px 3px}.side-link .side-label,.side-note{display:none}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-grid{grid-template-columns:1fr}#map{height:370px}.lower-grid{grid-template-columns:1fr 1fr}main{padding:11px}.app{grid-template-rows:76px 1fr 46px}}
 @media(max-width:520px){.app{grid-template-columns:50px minmax(0,1fr)}.stats{gap:6px}.stat{padding:8px;gap:7px}.stat b{font-size:18px}.stat-icon{width:32px;height:32px;font-size:16px}#map{height:320px}.lower-grid,.hazard-maps{grid-template-columns:1fr}.lower-grid .lower-card:last-child{grid-column:auto}footer span:nth-child(2){display:none}}
 
+
+/* Evidence-first detail panels */
+.detail-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(260px,.9fr);gap:15px;margin-top:15px}
+.detail-card{padding:16px;background:linear-gradient(145deg,#12243a,#0d1b2d);border:1px solid var(--line);border-radius:14px;min-width:0}
+.detail-card h2{font-size:15px;margin-bottom:12px}.detail-muted{font-size:11px;color:var(--muted);line-height:1.6}
+.event-hero{display:flex;align-items:center;gap:13px;padding:12px;background:#0a1a2b;border:1px solid var(--line);border-radius:11px;margin-bottom:12px}
+.event-mag{font-size:26px;font-weight:800;min-width:62px;text-align:center;padding:10px;border-radius:10px;background:#4a202b;color:#ff9aa2}
+.event-place{font-size:14px;font-weight:700}.event-place small{display:block;color:var(--muted);font-weight:400;font-size:11px;margin-top:4px}
+.detail-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.fact{padding:10px;background:#0a1a2b;border:1px solid #20364b;border-radius:9px;min-width:0}.fact span{display:block;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.04em}.fact b{display:block;font-size:13px;margin-top:4px;overflow-wrap:anywhere}
+.detail-link{display:inline-flex;margin-top:11px;color:#69c8ff;font-size:12px;text-decoration:none}.detail-link:hover{text-decoration:underline}
+.trend-bars{height:128px;display:flex;align-items:end;gap:7px;padding:10px 2px 0;border-bottom:1px solid #3a5066}.trend-day{height:100%;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:end;gap:5px;min-width:0}.trend-bar{width:min(100%,26px);min-height:2px;background:linear-gradient(180deg,#44c5ff,#1764a5);border-radius:5px 5px 0 0}.trend-day b{font-size:10px;color:#dce9f5}.trend-day small{font-size:9px;color:var(--muted)}
+.method-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:13px}.method-step{padding:12px;background:#0a1a2b;border:1px solid #20364b;border-radius:10px;min-width:0}.method-step b{font-size:12px;display:block;margin-bottom:5px}.method-step p{font-size:11px;color:#b7c6d7;line-height:1.55}.hazard-maps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:14px 0}.hazard-map{height:220px;border-radius:9px;overflow:hidden}.hazard-map-wrap{margin:12px 0}.hazard-map-wrap .hazard-map{height:240px}
+.source-note{margin-top:12px;padding:10px 12px;background:#102a3d;border-left:3px solid #2da7e8;border-radius:7px;color:#bcd1e3;font-size:11px;line-height:1.6}
+@media(max-width:820px){.detail-grid{grid-template-columns:1fr}}
+@media(max-width:520px){.method-list{grid-template-columns:1fr}.detail-card{padding:12px}.detail-facts{gap:6px}}
 </style>
 </head>
 <body><div class="app">
@@ -115,9 +130,29 @@ footer{grid-column:1/-1;grid-row:3;display:flex;justify-content:space-between;al
 <div class="statusbar"><span id="usgs-time">USGS data: loading…</span><span id="loaded-time"></span><span class="spacer"></span><button class="small" id="refresh" type="button">Refresh</button></div><div id="live-status" class="visually-hidden" aria-live="polite" aria-atomic="true"></div><div id="errorbar" class="errorbar" role="alert"><span id="error-text">Live data could not be loaded.</span><button class="small" id="retry" type="button">Retry</button></div>
 <section class="dashboard-grid" id="earthquakes"><article class="card"><div class="card-head"><span>⌖ &nbsp; Live Earthquake Map</span><span class="live-dot">● USGS feed</span></div><div class="map-wrap"><div id="map" role="application" aria-label="Interactive earthquake map"></div><div class="map-legend"><span>🟢 M2.5+</span><span>🟠 M4.5+</span><span>🔴 M5.5+</span></div></div><div class="map-controls"><span class="controls-label">Magnitude filter</span><button class="chip active" data-min="2.5" aria-pressed="true">All M2.5+</button><button class="chip" data-min="4.5" aria-pressed="false">M4.5+</button><button class="chip" data-min="5.5" aria-pressed="false">M5.5+</button><span class="controls-label">Region &amp; connection</span><button class="chip" id="region-chip" aria-pressed="false">Afghanistan region</button><button class="chip" id="light-chip" aria-pressed="false">Lightweight M4.5+ · slow internet</button></div><p class="note" id="light-note">Lightweight mode loads only M4.5+ earthquakes to save data. Smaller earthquakes are excluded.</p></article>
 <article class="card"><div class="card-head"><span>∿ &nbsp; Recent Earthquakes</span><small>Latest USGS records</small></div><div id="list" class="quake-list"><p style="padding:18px;color:#9aacc0">Loading live data from USGS…</p></div></article></section>
+<section class="detail-grid" aria-label="Earthquake data details">
+<article class="detail-card" id="event-detail"><h2>Selected Earthquake · Event Details</h2><p class="detail-muted">Select an earthquake from the map or recent-events list to inspect its reported parameters.</p>
+<div class="event-hero"><div class="event-mag" id="detail-mag">—</div><div class="event-place"><span id="detail-place-text">No earthquake selected</span><small id="detail-time">No event selected</small></div></div>
+<div class="detail-facts"><div class="fact"><span>Depth</span><b id="detail-depth">—</b></div><div class="fact"><span>Coordinates</span><b id="detail-coords">—</b></div><div class="fact"><span>Event ID</span><b id="detail-id">—</b></div><div class="fact"><span>Data status</span><b id="detail-status">Waiting for feed</b></div></div>
+<a class="detail-link" id="detail-source" href="https://earthquake.usgs.gov/" target="_blank" rel="noopener noreferrer">Open event record at USGS ↗</a>
+<p class="source-note">Magnitude, origin time, depth and coordinates are taken from the USGS GeoJSON feed. Depth and magnitude are reported measurements, not a local damage or shaking-intensity estimate.</p></article>
+<article class="detail-card"><h2>Earthquake Activity · Last 7 Days</h2><p class="detail-muted" id="trend-summary">Daily counts from the currently loaded USGS feed. Filters do not change the source totals.</p><div class="trend-bars" id="trend-bars" role="img" aria-label="Daily earthquake counts for the last seven days"><span class="detail-muted">Waiting for feed…</span></div><p class="source-note">This is a count of events in the USGS feed, not a forecast or a probability of future earthquakes. The feed is limited to the magnitude threshold shown above.</p></article>
+</section>
 <section class="lower-grid"><article class="card lower-card" id="flood-overview"><h2>♢ &nbsp; Flood Risk Overview</h2><p><strong>Sentinel-1 flood mapping is planned for Phase 2.</strong><br>No live flood-risk score is currently available. The first validation case is the Logar flood study.</p></article><article class="card lower-card" id="hazard-guides"><h2>⚠ &nbsp; Hazard Monitoring</h2><p>Earthquakes: live USGS feed.<br>Floods: planned Sentinel-1 workflow.<br>Drought and landslides: research and future monitoring modules.</p></article><article class="card lower-card" id="project-status"><h2>◎ &nbsp; Our Mission</h2><p>Provide accessible, open-source geospatial information that supports disaster-risk reduction and community resilience, with an initial focus on Afghanistan.</p></article></section>
-<section class="panel" id="panel-flood"><article class="card"><h2>Flood Analysis · سېلابونه</h2><p>Live flood detection is not yet available. Phase 2 will develop Sentinel-1 SAR flood mapping and the Logar case-study workflow. No fabricated risk score is shown.</p><div id="map-flood" class="hazard-map"></div></article></section>
-<section class="panel" id="panel-hazards"><article class="card"><h2>Hazard Guides &amp; Risk Assessment</h2><p>Educational guidance only; these are not live hazard alerts or validated risk estimates.</p><div class="hazard-maps"><div><h3>⛰ Landslides</h3><div id="map-landslide" class="hazard-map"></div></div><div><h3>🏜 Drought</h3><div id="map-drought" class="hazard-map"></div></div></div></article></section>
+<section class="panel" id="panel-flood"><article class="detail-card"><h2>Flood Analysis · سېلاب تحلیل</h2><p class="detail-muted">Development status: planned workflow. This page does not currently detect active floods or issue flood warnings.</p><div class="hazard-map-wrap"><div id="map-flood" class="hazard-map" role="img" aria-label="Terrain basemap only; no observed or modelled flood extent is displayed"></div><p class="detail-muted">Terrain basemap only · No observed or modelled flood extent is displayed.</p></div><div class="event-hero"><div class="event-mag" style="background:#123b50;color:#74d8ff">SAR</div><div class="event-place">Sentinel-1 flood mapping<small>First validation area: Shirazah, Mohammad Agha District, Logar</small></div></div><div class="method-list">
+<div class="method-step"><b>01 · Data acquisition</b><p>Acquire Sentinel-1 GRD scenes before and after the event, record acquisition dates, orbit direction and polarization.</p></div>
+<div class="method-step"><b>02 · Pre-processing</b><p>Apply orbit correction, noise removal, radiometric calibration and terrain correction; co-register both scenes.</p></div>
+<div class="method-step"><b>03 · Change detection</b><p>Compare calibrated VV/VH backscatter and test a documented threshold. Mask permanent water and invalid pixels.</p></div>
+<div class="method-step"><b>04 · Area calculation</b><p>Calculate candidate flooded area only on aligned rasters in a suitable projected CRS with metre units.</p></div>
+<div class="method-step"><b>05 · Validation</b><p>Compare with field observations, reference imagery and known flood boundaries; document uncertainty and omissions.</p></div>
+<div class="method-step"><b>06 · Publish evidence</b><p>Show source scenes, dates, processing parameters, CRS, validation notes and downloadable GIS outputs.</p></div>
+</div><div class="source-note">Current capability: the Python toolkit provides an initial raster-based flood-mask workflow. Sentinel-1 scene discovery, operational processing, validation and a live web flood layer are not yet implemented. No live flood extent is displayed here.</div></article></section>
+<section class="panel" id="panel-hazards"><article class="detail-card"><h2>Hazard Assessment · د خطر ارزونه</h2><p class="detail-muted">The following are proposed analytical components, not operational risk maps or alerts. The maps below are reference basemaps only; no susceptibility or risk layer is displayed.</p><div class="hazard-maps"><section class="method-step"><b>Landslide reference basemap</b><div id="map-landslide" class="hazard-map" role="img" aria-label="Terrain basemap only; no landslide susceptibility layer is displayed"></div><p>Terrain reference only · No landslide inventory or susceptibility result is displayed.</p></section><section class="method-step"><b>Drought reference basemap</b><div id="map-drought" class="hazard-map" role="img" aria-label="Satellite basemap only; no drought indicator layer is displayed"></div><p>Satellite imagery only · No drought indicator or severity layer is displayed.</p></section></div><div class="method-list">
+<div class="method-step"><b>Earthquake hazard</b><p>Use verified event catalogues, magnitude, depth, spatial distribution and recurrence analysis. A hazard estimate is not the same as building damage or personal risk.</p></div>
+<div class="method-step"><b>Flood hazard</b><p>Combine validated satellite flood extent, terrain, drainage, rainfall and exposure layers. Separate observed inundation from modelled susceptibility.</p></div>
+<div class="method-step"><b>Landslide susceptibility</b><p>Potential inputs include slope, elevation, lithology, land cover, rainfall and mapped landslide inventories. Model validation is essential.</p></div>
+<div class="method-step"><b>Drought monitoring</b><p>Potential indicators include rainfall anomalies, vegetation condition and snow or soil-moisture context. Define baselines and temporal scales before interpretation.</p></div>
+</div><div class="source-note">Risk communication rule: every future layer must identify its data source, observation date, spatial resolution, method, uncertainty and validation status. Do not label an area “low”, “medium” or “high” risk without a documented model and thresholds.</div></article></section>
 <section class="panel" id="panel-about"><article class="card"><h2>About GeoHazard Insight</h2><p>Open-source geospatial information for hazard awareness, GIS, remote sensing and disaster-risk reduction. Earthquake information is sourced from USGS; base-map tiles from OpenStreetMap contributors.</p><p><a href="https://github.com/digitaldrift201-tech/Geohazard-Insight">GitHub repository</a> · <a href="https://earthquake.usgs.gov/">USGS</a> · <a href="https://www.openstreetmap.org/copyright">OpenStreetMap attribution</a></p></article></section>
 </main><footer><span>◉ <strong>GeoHazard Insight</strong> · v0.1.0 · Open Source Project</span><span>Mapping Hazards, Supporting Resilience.</span><span>Powered by GIS · Remote Sensing · Open Data</span></footer></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -131,7 +166,7 @@ const FEEDS = {
   full: "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson",
   light: "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson"
 };
-let quakes = [], dataMode = null, lastSuccessfulLoadAt = 0, nextAutoRefreshAt = 0, lastDataSignature = "", layer = L.layerGroup().addTo(map);
+let quakes = [], dataMode = null, lastSuccessfulLoadAt = 0, nextAutoRefreshAt = 0, lastDataSignature = "", feedGeneratedAt = null, lastRefreshFailed = false, layer = L.layerGroup().addTo(map);
 let markers = new Map(), selectedId = null;
 let minMag = 2.5, afgOnly = false, lightweight = false, savedMinMag = null;
 let activeController = null, requestSequence = 0, loading = false;
@@ -170,7 +205,7 @@ function render(options = {}) {
       radius: Math.max(4, q.mag * 2.2), color: magColor(q.mag),
       fillColor: magColor(q.mag), fillOpacity: .55, weight: 1
     }).bindPopup(popup);
-    marker.on("click", () => { selectedId = q.id; });
+    marker.on("click", () => { selectedId = q.id; renderEventDetails(); announce("Selected magnitude " + q.mag.toFixed(1) + " earthquake near " + q.place + "."); });
     marker.on("popupclose", () => {
       if (!rebuildingMarkers && selectedId === q.id) selectedId = null;
     });
@@ -185,6 +220,8 @@ function render(options = {}) {
     $("list").innerHTML = '<p class="sub">' + (lightweight && afgOnly
       ? "No M4.5+ earthquakes near Afghanistan in the past 7 days. Smaller earthquakes exist but are excluded in lightweight mode — turn it off to see them."
       : "No earthquakes match these filters in the past 7 days.") + "</p>";
+    renderEventDetails();
+    renderTrend();
     if (options.announce) announce("0 earthquakes shown.");
     return;
   }
@@ -202,13 +239,89 @@ function render(options = {}) {
     btn.addEventListener("click", () => selectQuake(btn.dataset.id));
   });
   restoreListFocus(focusId);
+  renderEventDetails();
+  renderTrend();
   if (options.announce) announce(shown.length + " earthquakes shown.");
 }
 
+function formatCoordinate(value, positiveHemisphere, negativeHemisphere, zeroLabel) {
+  if (value === 0) return "0.000° (" + zeroLabel + ")";
+  return Math.abs(value).toFixed(3) + "° " + (value > 0 ? positiveHemisphere : negativeHemisphere);
+}
+function renderEventDetails() {
+  const q = shownQuakes().find(x => x.id === selectedId);
+  if (!q) {
+    selectedId = null;
+    $("detail-mag").textContent = "—";
+    $("detail-place-text").textContent = dataMode === null ? "No earthquake data available" : "No earthquake selected";
+    $("detail-time").textContent = dataMode === null ? "Waiting for a successful USGS response" : "Select an event from the map or list";
+    $("detail-depth").textContent = "—";
+    $("detail-coords").textContent = "—";
+    $("detail-id").textContent = "—";
+    $("detail-status").textContent = lastRefreshFailed ? "Feed request failed" :
+      dataMode === null ? (loading ? "Loading USGS feed" : "Waiting for feed") :
+      (quakes.length ? "No visible event selected" : "Feed loaded — no events");
+    $("detail-source").href = "https://earthquake.usgs.gov/earthquakes/";
+    return;
+  }
+  $("detail-mag").textContent = "M " + q.mag.toFixed(1);
+  $("detail-place-text").textContent = q.place;
+  $("detail-time").textContent = fmt(q.time) + " · local device time";
+  $("detail-depth").textContent = q.depth === null ? "Not reported" : q.depth + " km";
+  $("detail-coords").textContent =
+    formatCoordinate(q.lat, "N", "S", "Equator") + ", " +
+    formatCoordinate(q.lon, "E", "W", "Prime Meridian");
+  $("detail-id").textContent = q.id;
+  $("detail-status").textContent = lastRefreshFailed ? "Showing previous data — refresh failed" : "USGS feed loaded";
+  $("detail-source").href = "https://earthquake.usgs.gov/earthquakes/eventpage/" + encodeURIComponent(q.id);
+}
+function renderTrend() {
+  const anchor = Number.isFinite(feedGeneratedAt) ? feedGeneratedAt : Date.now();
+  const dayMs = 24 * 60 * 60 * 1000;
+  const windowStart = anchor - 7 * dayMs;
+  const days = Array.from({length:7}, (_, i) => {
+    const start = windowStart + i * dayMs;
+    return {
+      start,
+      label: new Date(start).toLocaleDateString(undefined, {month:"short", day:"numeric", timeZone:"UTC"}),
+      count: 0
+    };
+  });
+  quakes.forEach(q => {
+    if (q.time < windowStart || q.time > anchor) return;
+    const index = Math.min(6, Math.floor((q.time - windowStart) / dayMs));
+    if (index >= 0) days[index].count++;
+  });
+  const total = days.reduce((sum, day) => sum + day.count, 0);
+  const max = Math.max(1, ...days.map(d => d.count));
+  if (dataMode === null) {
+    const message = lastRefreshFailed ? "No successful USGS response is available." : "Daily counts will appear after the USGS feed loads.";
+    $("trend-bars").innerHTML = '<span class="detail-muted">' + (lastRefreshFailed ? "USGS feed unavailable." : "Waiting for feed…") + '</span>';
+    $("trend-summary").textContent = message;
+    $("trend-bars").setAttribute("aria-label", message);
+    return;
+  }
+  $("trend-bars").innerHTML = days.map(d => {
+    const startLabel = new Date(d.start).toISOString().slice(0, 16).replace("T", " ");
+    const endLabel = new Date(d.start + dayMs).toISOString().slice(0, 16).replace("T", " ");
+    const tooltip = startLabel + "–" + endLabel + " UTC · " + d.count + " events";
+    return '<div class="trend-day" title="' + tooltip + '"><b>' +
+      d.count + '</b><div class="trend-bar" style="height:' + Math.max(2, Math.round(d.count / max * 78)) +
+      'px"></div><small>' + d.label + '</small></div>';
+  }).join("");
+  $("trend-summary").textContent = "Seven rolling 24-hour UTC periods · " +
+    new Date(windowStart).toISOString() + " to " + new Date(anchor).toISOString() +
+    " · " + total + " events in chart window" +
+    (lastRefreshFailed ? " · showing previous data after refresh failure" : "");
+  $("trend-bars").setAttribute("aria-label",
+    "Earthquake counts in seven rolling 24-hour UTC periods: " +
+    days.map(d => d.label + " " + d.count).join(", ") + ". Total " + total + " events.");
+}
 function selectQuake(id) {
   const q = quakes.find(x => x.id === id), marker = markers.get(id);
   if (!q || !marker) return;
   selectedId = id;
+  renderEventDetails();
   map.setView([q.lat, q.lon], Math.max(map.getZoom(), 6));
   marker.openPopup();
   const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -297,6 +410,8 @@ async function loadData(options = {}) {
     lastDataSignature = nextSignature;
     const generated = data.metadata.generated;
     const validGenerated = typeof generated === "number" && Number.isFinite(generated) && generated > 0;
+    feedGeneratedAt = validGenerated ? generated : Date.now();
+    lastRefreshFailed = false;
     $("usgs-time").textContent = validGenerated ? "Data generated by USGS at " + fmt(generated) : "USGS data loaded (generation time unavailable)";
     $("loaded-time").textContent = "Loaded at " + fmt(Date.now());
     const retryHadFocus = document.activeElement === $("retry");
@@ -308,6 +423,7 @@ async function loadData(options = {}) {
   } catch (e) {
     if (sequence !== requestSequence) return;
     consecutiveFailures++;
+    lastRefreshFailed = true;
     if (dataMode !== null) {
       lightweight = dataMode;
       if (!lightweight && savedMinMag !== null) { minMag = savedMinMag; savedMinMag = null; }
@@ -321,10 +437,11 @@ async function loadData(options = {}) {
       : dataMode !== null
         ? "Refresh failed — showing the previously loaded data. Check your connection and retry."
         : "Could not load live earthquake data. No previous data is available yet. Check your connection and retry.");
-    if (!quakes.length) {
+    if (dataMode === null && !quakes.length) {
       $("usgs-time").textContent = "USGS data unavailable";
       $("list").innerHTML = '<p class="sub">No data yet. Use Retry above.</p>';
     }
+    if (dataMode === null) { renderEventDetails(); renderTrend(); }
   } finally {
     clearTimeout(timeout);
     if (sequence === requestSequence) {
@@ -382,27 +499,30 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
-const hazardMaps={};
-function initHazardMap(kind){
-  if(hazardMaps[kind]){setTimeout(()=>hazardMaps[kind].invalidateSize(),50);return;}
-  const tiles={
-    flood:["https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png","OpenTopoMap (CC-BY-SA) — terrain & rivers"],
-    landslide:["https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png","OpenTopoMap (CC-BY-SA) — slopes & terrain"],
-    drought:["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}","Esri satellite imagery — land & vegetation"]
-  }[kind];
-  if(!tiles)return;
-  const m=L.map("map-"+kind).setView([34.5,67.5],6);
-  L.tileLayer(tiles[0],{attribution:tiles[1],maxZoom:17}).addTo(m);
-  L.circle([34.5,67.5],{radius:250000,color:"#ffd970",weight:1,fillOpacity:.05}).addTo(m);
-  hazardMaps[kind]=m;
-  setTimeout(()=>m.invalidateSize(),50);
+const hazardMaps = {};
+function initHazardMap(kind) {
+  if (hazardMaps[kind]) {
+    setTimeout(() => hazardMaps[kind].invalidateSize(), 50);
+    return;
+  }
+  const sources = {
+    flood: ["https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", "OpenTopoMap (CC-BY-SA)"],
+    landslide: ["https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", "OpenTopoMap (CC-BY-SA)"],
+    drought: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "Esri satellite imagery"]
+  };
+  const source = sources[kind];
+  if (!source) return;
+  const hazardMap = L.map("map-" + kind, {scrollWheelZoom:false}).setView([34.5,67.5],6);
+  L.tileLayer(source[0], {attribution:source[1], maxZoom:17}).addTo(hazardMap);
+  hazardMaps[kind] = hazardMap;
+  setTimeout(() => hazardMap.invalidateSize(), 50);
 }
 document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{
   document.querySelectorAll(".tab").forEach(x=>{x.classList.remove("active");x.setAttribute("aria-selected","false")});
   t.classList.add("active");t.setAttribute("aria-selected","true");
   document.querySelectorAll(".panel").forEach(p=>p.classList.remove("show"));
   const panel=document.getElementById("panel-"+t.dataset.tab);
-  if(panel){panel.classList.add("show");if(t.dataset.tab==="hazards"){initHazardMap("landslide");initHazardMap("drought");}else{initHazardMap(t.dataset.tab);}panel.scrollIntoView({behavior:"smooth",block:"start"});}
+  if(panel){panel.classList.add("show");if(t.dataset.tab==="flood"){initHazardMap("flood");}else if(t.dataset.tab==="hazards"){initHazardMap("landslide");initHazardMap("drought");}panel.scrollIntoView({behavior:"smooth",block:"start"});}
   else{document.getElementById("map").scrollIntoView({behavior:"smooth",block:"center"});}
 }));
 loadData();
